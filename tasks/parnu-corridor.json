@@ -1,0 +1,15 @@
+{
+  "name": "Pärnu candidate corridor",
+  "aoi": {"crs": "EPSG:3301", "bounds": [533841.76, 6477730.43, 536642.07, 6479586.97], "source": "../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/AOI_and_Candidate_Linear_Disturbance.md", "sha256": "d0c067730282172712fe31d285fa51ad069cfaa976c5c9b8d0b58d1477601622"},
+  "alternatives": {
+    "proposed_enclosing_rectangle": {"crs": "EPSG:3301", "bounds": [533841.76, 6477730.43, 536763.36, 6479586.97]},
+    "original_quadrilateral": {"crs": "EPSG:3301", "vertices": [[533841.76, 6479498.87], [533911.43, 6477730.43], [536763.36, 6477780.82], [536642.07, 6479586.97], [533841.76, 6479498.87]]}
+  },
+  "centreline": {"path": "../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/attachments/candidate-centreline.geojson", "coordinate_crs": "OGC:CRS84", "source_property_crs": "EPSG:3301", "sha256": "fbfa952d0d357229d8a77c136c7663e953ae40894fce29b6661812143ecfc1ad", "status": "manually interpreted provisional axis"},
+  "viewer_links": [
+    {"name": "Open Infrastructure Map", "url": "https://openinframap.org/", "scope": "general viewer"},
+    {"name": "OpenRailwayMap", "url": "https://openrailwaymap.app/", "scope": "general viewer"},
+    {"name": "FLOSM Power Grid", "url": "https://www.flosm.org/en/powergrid.html", "scope": "general viewer"},
+    {"name": "OpenStreetBrowser", "url": "https://www.openstreetbrowser.org/", "scope": "general viewer"}
+  ]
+}

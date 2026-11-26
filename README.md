@@ -21,3 +21,20 @@ The command writes the file and a `manifest.json` under `data/raw/<asset-id>/`, 
 Keep raw data, processed data and full run outputs under the Git-ignored `data/` and `runs/` directories. Track Python code, task notes and concise shareable run summaries. Obsidian creates local settings when you open the folder.
 
 On your Mac, clone the private GitHub repo once published, or unpack the starter and run `git init -b main`. From that directory, `gh repo create GeorgeMadlis/Subgrid-Geospatial-Python --private --source=. --remote=origin --push` can publish it after you commit the starter and authenticate GitHub CLI as GeorgeMadlis. If you already created the GitHub repo, use its existing remote instead.
+
+## Pärnu corridor CLI
+
+The experimental corridor workflow uses Python 3.11+, `numpy`, `requests`, `rasterio`, `pyproj`, `shapely` and `matplotlib`. Install these in a local virtual environment; GDAL network access must be enabled for remote Sentinel COG windows. See [task note](tasks/Parnu-Corridor.md) for the AOI, provenance, assumptions and limitations. From the repository root:
+
+```sh
+python3 -m subgrid.parnu acquire --run runs/parnu-20261126 --candidates 5
+python3 -m subgrid.parnu analyse --run runs/parnu-20261126
+python3 -m subgrid.parnu evaluate --run runs/parnu-20261126
+python3 -m unittest discover -s tests -v
+```
+
+Use `--help` on each subcommand for parameters. `acquire` records the bounded Overpass query, scene candidates, provider failures and checksums. Reuse the same run to cache successful raw responses; pin a previously discovered Sentinel item with `--item ITEM_ID`. Set `--date-range` to an RFC 3339 interval. A selection compares the AOI clear fraction of up to `--candidates` scenes sorted by scene cloud cover; the search returns at most 100 scenes, so it is not an exhaustive search. Preserve the run to retain the exact OSM snapshot. The search window is leaf-on; no dated orthophoto has been established to optimise date matching.
+
+To import an independent georeferenced orthophoto, pass `--orthophoto /path/to/image.tif --orthophoto-date YYYY-MM-DD` to `acquire`; omit the date if unknown. Ensure permission and supply real acquisition date, not retrieval date. To evaluate, copy `annotations_template.csv` outside the run, digitise independently, fill `signed_cross_track_m`, source, date and uncertainty, and run `evaluate --run RUN --labels /path/to/labels.csv`. Left is positive looking along the axis from its first vertex; right is negative. Leave missing edges blank. No reference labels means accuracy is pending. Models use the same nearest sampled B08 pixels and SCL support; fitted positions are hypotheses, not measurements of accuracy. Mask classes 4–7 are treated as clear, with class 7 uncertain. Quality flags require inspection. Alignment is based on local line direction at the nearest feature; a crossing can be nearby without being counted as following.
+
+The run contains GeoJSON for the AOI, axis, OSM and predicted points, GeoTIFF band windows, PNG previews, CSV samples and annotation template, and JSON purpose, evaluation and manifest files when their inputs are available. They are intended for a downstream viewer such as Prompt 3; no viewer integration is asserted. Original and proposed AOI alternatives remain distinct. Generated data and outputs remain ignored, and licences and independent source terms must accompany redistribution. A single development corridor cannot establish geographic generalisation.
