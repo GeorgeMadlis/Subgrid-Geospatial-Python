@@ -1,7 +1,7 @@
 # Pärnu corridor: purpose and conditional edge localisation
 
 - Research working note: [Pärnu corridor and edge investigation](../../Second-Brain-Subgrid-Geospatial/08_Working_Notes/Parnu_Corridor_Edge_Investigation.md); [AOI authority](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/AOI_and_Candidate_Linear_Disturbance.md); [purpose case](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Corridor_Purpose_Investigation.md); [viewer catalogue](../../Second-Brain-Subgrid-Geospatial/05_Sources_and_Evidence/Interactive_Geospatial_Applications.md). Research HEAD when inspected: `fb3c7e54a34b3b4e6af4b189eea5743fa1caf0ae`; new notes and catalogue edits are uncommitted and therefore not represented by that commit. Python starting HEAD: `598718055b7aced22b34c9438d23757dc2e623e2`.
-- Configuration: [parnu-corridor.json](parnu-corridor.json). Map entry point `python3 -m subgrid build-map --config tasks/parnu-corridor.json` remains unimplemented; the analysis CLI is documented below.
+- Configuration: [parnu-corridor.json](parnu-corridor.json). The run-specific inspection map is built with `python3 -m subgrid.build_map`; see the run summary below.
 
 ## Inputs and geometry
 
@@ -40,3 +40,17 @@ MPLCONFIGDIR=/private/tmp/subgrid-mpl python3 -m unittest discover -s tests -v
 Sentinel-2 L2A item `S2C_MSIL2A_20250910T094051_R036_T35VLE_20250910T131012`, acquired 2025-09-10, was selected after comparing AOI SCL clear coverage for five candidates. Its SCL clear fraction is 1.0 using classes 4–7; class 7 is uncertain. RGB, B08 and SCL AOI windows and previews were acquired. Overpass timed out; no OSM counts or corridor-purpose conclusion are available. A separate Overpass mirror also timed out. No dated orthophoto crop, official feature geometry or independent edge labels were acquired. The [national orthophoto download page](https://geoportaal.maaamet.ee/eng/spatial-data/orthophotos/download-orthophotos-p662.html) offers map sheets; the appropriate sheet and imagery date have not been established. The manifest preserves failure details, provenance and checksums.
 
 The analysis sampled 64 transects and 128 side profiles, producing 256 method predictions and a diagnostic plot. These are exploratory positions, not validated edges. Accuracy is pending; the synthetic known-edge test passed. The AOI, provisional axis, previews, rasters, samples, predictions, annotation template and manifest are available for a downstream viewer, but Prompt 3 integration has not been verified.
+
+## Offline inspection map, 26 November 2026
+
+Built from `runs/parnu-20261126/manifest.json` and its recorded files with:
+
+```sh
+python3 -m subgrid.build_map --run runs/parnu-20261126 --output runs/parnu-20261126-map
+```
+
+Outputs are `runs/parnu-20261126-map/` and `runs/parnu-20261126-map.zip` (ignored). Open `index.html` directly, or from the extracted directory run `python3 -m http.server 8000 --bind 127.0.0.1`. Source: `subgrid/build_map.py` and `subgrid/map_assets/`, with Leaflet 1.9.4 vendored under its BSD licence. This builder explicitly rejects runs with different OSM or reference availability rather than misrepresenting them. Alternative AOIs are not in this run manifest and were not added.
+
+The run contains no OSM snapshot, orthophoto or independent edge labels, so infrastructure overlays, infrastructure feature popups and reference errors cannot be inspected; acquire and document those inputs before extending this map. The 2025-09-10 Sentinel imagery and model outputs do not establish purpose or accuracy. An EPSG:3301 source-pixel centre was transformed to the EPSG:3857 display grid and back with less than 0.01 m numerical error; this tests coordinate transformation, not physical image registration. The AOI bounds fall within the display footprint. The imagery uses a shared Web Mercator grid, bilinear for continuous bands and nearest for SCL. Independent surveyed control and visual inspection are still needed to assess actual alignment.
+
+ZIP integrity passed. A fresh extraction opened via `file://` in headless Chrome with offline network emulation and external DNS blocked. The AOI fit, zoom, NIR toggle, opacity, transect profile, profile prediction hiding, prediction popup and loaded true-colour/NIR images passed scripted browser checks; observed requests were local files. The quality-mask interaction, infrastructure popups, labels and visual alignment to independent control were not tested. Existing unit tests passed (1 test).
