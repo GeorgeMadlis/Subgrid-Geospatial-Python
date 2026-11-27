@@ -13,7 +13,7 @@ from PIL import Image
 ASSETS = Path(__file__).parent / 'map_assets'
 def read(p): return json.loads(p.read_text())
 def main():
-    ap=argparse.ArgumentParser(description=__doc__); ap.add_argument('--run',required=True); ap.add_argument('--output',required=True); args=ap.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__); ap.add_argument('--run',required=True); ap.add_argument('--output',required=True); ap.add_argument('--power',help='Directory written by subgrid.osm_power (OSM towers and poles inside the AOI)'); args=ap.parse_args()
     run=Path(args.run); out=Path(args.output); m=read(run/'manifest.json')
     if m['layers']['osm']['status'] != 'failed' or m['layers']['reference']['status'] != 'not acquired' or m['layers']['sentinel2']['status'] != 'success':
         raise SystemExit('This builder currently supports the recorded run with failed OSM, no reference and successful Sentinel only; update it for different source availability.')
@@ -21,6 +21,13 @@ def main():
     for name, meta in m['files'].items():
         p=run/name
         if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()!=meta['sha256']: raise ValueError(f'Checksum mismatch: {name}')
+    power=None
+    if args.power:
+        pdir=Path(args.power); pm=read(pdir/'manifest.json')
+        for name, meta in pm['files'].items():
+            if hashlib.sha256((pdir/name).read_bytes()).hexdigest()!=meta['sha256']: raise ValueError(f'Checksum mismatch: {pdir/name}')
+        if pm['aoi_sha256']!=hashlib.sha256((run/'aoi.geojson').read_bytes()).hexdigest(): raise SystemExit('Power layer was clipped to a different AOI file than this run.')
+        power={'features':read(pdir/'power_points.geojson'),'osm_base':pm['timestamp_osm_base'],'retrieved':pm['retrieved_utc'],'provider':pm['provider'],'counts':pm['counts'],'source':pdir.name}
     out.mkdir(parents=True); shutil.copytree(ASSETS/'leaflet',out/'leaflet'); shutil.copy(ASSETS/'app.js',out/'app.js'); shutil.copy(ASSETS/'style.css',out/'style.css')
     aoi=read(run/'aoi.geojson'); axis=read(run/'axis.geojson'); points=read(run/'edge_points.geojson')
     to_m=Transformer.from_crs(4326,3301,always_xy=True).transform; to_ll=Transformer.from_crs(3301,4326,always_xy=True).transform
@@ -51,12 +58,14 @@ def main():
     with rasterio.open(run/'B08.tif') as src:
         row,col=src.height//2,src.width//2; x,y=src.xy(row,col); tx,ty=Transformer.from_crs(src.crs,3857,always_xy=True).transform(x,y); dc,dr=(~dst_transform)*(tx,ty); assert 0<=dc<width and 0<=dr<height
         inverse=Transformer.from_crs(3857,src.crs,always_xy=True); xx,yy=inverse.transform(tx,ty); error=math.hypot(xx-x,yy-y); assert error<0.01
-    data={'aoi':aoi,'axis':axis,'points':points,'transects':{'type':'FeatureCollection','features':transects},'bounds':[[south,west],[north,east]],'date':m['layers']['sentinel2']['acquisition_datetime'],'item':m['layers']['sentinel2']['item_id'],'links':m['viewer_links'],'run':run.name,'centre':[(south+north)/2,(west+east)/2], 'alignment':{'source_pixel_row_col':[row,col],'source_xy_3301':[x,y],'display_pixel_row_col':[dr,dc],'roundtrip_m':error},'missing':['OSM snapshot: acquisition timed out; power, railway and road overlays unavailable.','Orthophoto: not acquired or cleared for distribution.','Independent edge labels: not acquired; reference errors unavailable.']}
+    data={'aoi':aoi,'axis':axis,'points':points,'transects':{'type':'FeatureCollection','features':transects},'bounds':[[south,west],[north,east]],'date':m['layers']['sentinel2']['acquisition_datetime'],'item':m['layers']['sentinel2']['item_id'],'links':m['viewer_links'],'run':run.name,'centre':[(south+north)/2,(west+east)/2], 'alignment':{'source_pixel_row_col':[row,col],'source_xy_3301':[x,y],'display_pixel_row_col':[dr,dc],'roundtrip_m':error},'power':power,'missing':[('Run OSM snapshot: acquisition timed out; railway and road overlays unavailable. Power towers and poles come from a separate, later OSM query (see inventory).' if power else 'OSM snapshot: acquisition timed out; power, railway and road overlays unavailable.'),'Orthophoto: not acquired or cleared for distribution.','Independent edge labels: not acquired; reference errors unavailable.']}
     # Do not invent alternatives from a separate configuration: only manifest files are exported.
     (out/'data.js').write_text('window.RUN_DATA = '+json.dumps(data,allow_nan=False,separators=(',',':'))+';\n')
     shutil.copy(ASSETS/'index.html',out/'index.html')
-    (out/'README.txt').write_text('Pärnu offline inspection map — run '+run.name+'\n\nOpen index.html directly. Alternatively, in this directory run:\npython3 -m http.server 8000 --bind 127.0.0.1\nThen visit http://127.0.0.1:8000/\n\nThe map uses no network for inspection. External source links require internet. The OSM snapshot, orthophoto and independent labels were not acquired. Profile positions are exploratory, not validated accuracy. See the map inventory and LICENCES.txt.\n')
-    (out/'LICENCES.txt').write_text('Leaflet 1.9.4: BSD 2-Clause; full licence in leaflet/LICENSE.\nSentinel imagery: Contains modified Copernicus Sentinel data 2025, processed by ESA; derived display previews. Copernicus data policy: https://dataspace.copernicus.eu/terms-and-conditions\nOSM: no OSM snapshot is included in this run. OSM-derived external viewers require attribution and share upstream data: © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).\n')
+    if power: shutil.copy(Path(args.power)/'power_points.geojson',out/'power_points.geojson'); shutil.copy(Path(args.power)/'manifest.json',out/'power_points_manifest.json')
+    (out/'README.txt').write_text('Pärnu offline inspection map — run '+run.name+'\n\nOpen index.html directly. Alternatively, in this directory run:\npython3 -m http.server 8000 --bind 127.0.0.1\nThen visit http://127.0.0.1:8000/\n\nThe map uses no network for inspection. External source links require internet. '+('The run OSM snapshot timed out; OSM power towers and poles inside the AOI were added from a separate query (OSM base '+power['osm_base']+'). ' if power else 'The OSM snapshot was not acquired. ')+'The orthophoto and independent labels were not acquired. Profile positions are exploratory, not validated accuracy. See the map inventory and LICENCES.txt.\n')
+    osm_lic=('OSM power towers and poles (data.js, power): © OpenStreetMap contributors, Open Database License 1.0, https://www.openstreetmap.org/copyright. OSM base '+power['osm_base']+'. Redistributed or derived databases must remain under ODbL.\n') if power else 'OSM: no OSM snapshot is included in this run. OSM-derived external viewers require attribution and share upstream data: © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).\n'
+    (out/'LICENCES.txt').write_text('Leaflet 1.9.4: BSD 2-Clause; full licence in leaflet/LICENSE.\nSentinel imagery: Contains modified Copernicus Sentinel data 2025, processed by ESA; derived display previews. Copernicus data policy: https://dataspace.copernicus.eu/terms-and-conditions\n'+osm_lic)
     (out/'alignment.json').write_text(json.dumps(data['alignment'],indent=2)+'\n')
     z=out.with_suffix('.zip')
     with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED) as archive:
