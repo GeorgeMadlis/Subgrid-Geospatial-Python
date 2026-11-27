@@ -72,3 +72,78 @@ Observed: 29 towers and 13 poles, all 42 in the bbox also inside the polygon. Ni
 The map bundle `runs/parnu-20261126-map.zip` was rebuilt (SHA-256 `98ad553c…5e46`). It adds "Infrastructure · Power towers" and "Power poles" layers with popups showing tags, parent line, OSM version and edit time, and an external OSM link. It also adds `power_points.geojson` with its manifest for GIS use, an inventory entry and ODbL attribution in the map and `LICENCES.txt`. The previous bundle is preserved as `runs/parnu-20261126-map-v1-no-power(.zip)` (SHA-256 `fe21cc4f…3662`). Railway and road overlays remain unavailable.
 
 Verification: unit tests passed (3 tests, including AOI clipping and line linking). ZIP integrity passed. A fresh extraction opened via `file://` in headless Chrome with external DNS blocked. It showed 29 tower and 13 pole markers, an opened tower popup with line and OSM metadata, OSM attribution, the inventory entry and the loaded true-colour image. Visual check of a screenshot only; alignment to independent control was not tested.
+
+## Sentinel-1 corridor-contrast layer, 27 November 2026
+
+Python source HEAD before this change: `769bbf934d24341d750d43b1e0bb5421f9438b60`. The new `subgrid/sentinel1.py` and the `build_map --s1` changes were uncommitted when run. AOI: `runs/parnu-20261126/aoi.geojson` ("previously defined rectangle EPSG:3301"). Both the composite and the map builder check that AOI by SHA-256. Commands:
+
+```sh
+python3 -m subgrid.sentinel1 acquire --run runs/parnu-20261126 --out data/raw/s1-grd-parnu-20250801-20250930
+python3 -m subgrid.sentinel1 composite --dir data/raw/s1-grd-parnu-20250801-20250930 --run runs/parnu-20261126 \
+  --power data/raw/osm-power-parnu-20261127
+python3 -m subgrid.build_map --run runs/parnu-20261126 --output runs/parnu-20261126-map \
+  --power data/raw/osm-power-parnu-20261127 --s1 data/raw/s1-grd-parnu-20250801-20250930/composite
+```
+
+**Source.** Sentinel-1 IW GRDH (VV+VH) from the Microsoft Planetary Computer `sentinel-1-grd` collection, read with an anonymous collection SAS token, as for the run's Sentinel-2 assets. Retrieved 2026-11-27T09:45Z. The `sentinel-1-rtc` collection was not used because its description says a Planetary Computer account is required.
+
+- **Search and selection.** The search for 2025-08-01/2025-09-30 returned 67 records. It found 52 passes after removing 13 duplicate catalogue records (with and without the datatake suffix) and 2 adjacent slices of one pass. Ten passes on descending track R51 were rejected because the AOI falls in the zero-filled near-range border of the swath, although the catalogue footprint covers it. This was checked separately: 0 valid pixels in the AOI box. The remaining 42 scenes, from 2025-08-01 to 2025-09-30, are on descending R153 (11) and R80 (10) and ascending R160 (11) and R58 (10).
+- **Orbits and geometry.** 38 scenes used predicted orbits (PREORB) and 4 restituted orbits. At the AOI, incidence is about 32.6° ascending and 37.9° descending, and look azimuths are about 78° and 281°.
+- **Provenance.** Per-scene product IDs, asset URLs, annotation XML SHA-256 values, windows and GCPs are in `scenes/*.json`. Search pages are in `stac_search.json` and checksums in `manifest.json` (SHA-256 `8c6699fb…25ea`); all are ignored by Git.
+- **Annotation path.** In this catalogue the `schema-product-*` assets point to RFI annotations. The product annotation is taken from the same SAFE folder and checked by root element and polarisation.
+- **Licence.** Contains modified Copernicus Sentinel data 2025, processed by ESA. Sentinel data legal notice applies.
+
+**Processing.**
+
+1. *Radiometry.* Ellipsoid gamma0 is computed from the calibration LUT, and range × azimuth thermal noise is subtracted, because the products had no noise correction applied. Values are floored at −50 dB.
+2. *Geocoding.* Each scene is warped by GDAL thin-plate spline through the 16 annotation grid points near the window onto the run's Sentinel-2 grid: EPSG:3301, 10 m, 281 × 186, from `B08.tif`. The resampling is bilinear on linear power. The native GRD resolution is about 20 × 22 m on 10 m pixels.
+3. *Height correction.* GRD positions assume the annotation height (about 15 m near the AOI). A scatterer higher by Δh is imaged Δh / tan(incidence) nearer the sensor, in opposite directions for ascending and descending passes. So the GCPs were moved for one effective scattering height, chosen to maximise the agreement between per-track composites.
+   - The agreement curve over −20 to 80 m peaks at 56.7 m (r = 0.44). A secondary local maximum at 16 m reaches r = 0.30, and the uncorrected value is r = 0.33.
+   - Independent check: without correction, the descending composite is offset 11.5 px (114 m) along the ascending look direction from the ascending composite. This implies about 60 m.
+   - Interpretation: this is an effective height above the ellipsoid. It combines terrain, geoid and the height of C-band scattering in the canopy (layover of the forest edge). It is not a terrain height. The implied value depends on the approximate annotation height used.
+4. *Harmonisation.* Each scene and polarisation was scaled to the stack median AOI level (VV −8.6 dB, VH −14.8 dB). Adjustments ranged from −0.9 to +1.8 dB. The scenes were then averaged in linear power.
+5. *Normalisation.* Local contrast normalisation, (x − local mean) / local SD with a Gaussian σ of 20 px (200 m), was applied to VH in dB.
+
+**Contrast diagnostics.** Corridor pixels are pixel centres within 15 m of OSM power-line segments: the 330/110 kV and 35 kV ways, joining consecutive nodes inside the AOI box (1,104 px). Background pixels are at least 60 m from those lines and from any OSM tower or pole: the rest of the image (45,685 px), or a 60–200 m ring around the lines. The metric is the AUC, P(background > corridor). It is invariant to display stretch.
+
+Observed AUC against the rest of the image:
+
+| Product | AUC |
+|---|---|
+| Single VH scene nearest the Sentinel-2 date (2025-09-11) | 0.617 |
+| 42-scene VH composite without height correction | 0.609 |
+| Ascending-only composite (height-corrected) | 0.711 |
+| Descending-only composite (height-corrected) | 0.710 |
+| Harmonised, height-corrected VH composite | 0.744 |
+| Same, after local contrast normalisation (display layer) | 0.763 |
+| VV composite | 0.739 |
+| Cross-ratio VH − VV | 0.481 (no separation) |
+
+Against the provisional axis, the display layer scores 0.704; the ring scores are 0.801 (OSM) and 0.739 (axis).
+
+Interpretation: most of the gain comes from temporal averaging and geometric harmonisation. Local normalisation adds a little to the score. In the images it mainly stops large dark fields competing with corridors.
+
+The normalisation σ was chosen from a scan against the same OSM reference (5–30 px gave 0.705–0.763), so the display score is optimistic. The axis is largely the same corridor, so it is not independent validation. The background also contains corridor stretches between unlinked OSM towers, which lowers the scores.
+
+**Map.** The bundle `runs/parnu-20261126-map.zip` was rebuilt (SHA-256 `d9d6432e…577a`).
+
+- It adds "Imagery · Sentinel-1 VH local contrast (42 scenes, 2025-08-01 to 2025-09-30)", off by default, with an opacity slider.
+- The layer is warped bilinearly onto the shared Web Mercator display grid and stretched from −2.05 to 1.76 local SD units (2nd–98th percentile). Corridors are dark.
+- It also adds a legend line, an inventory entry with provenance and scores, and the Copernicus attribution in the map and `LICENCES.txt`.
+- For GIS use it includes `sentinel1_products.tif`, a 4-band EPSG:3301 GeoTIFF with VH dB, VV dB, VH local contrast and VV+VH local contrast, plus `sentinel1_manifest.json` and `sentinel1_contrast.json`.
+- The previous bundle is preserved as `runs/parnu-20261126-map-v2-power(.zip)` (SHA-256 `98ad553c…5e46`).
+
+**Limitations.**
+
+- A single effective height is used for the AOI.
+- Steel towers and buildings are bright point scatterers, so a corridor is not uniformly dark.
+- Local normalisation also darkens roads, ditches and field edges.
+- Predicted orbits may add per-scene shifts; residual per-scene co-registration was not done.
+- No independent control was used, so absolute alignment and corridor edges are not validated.
+
+**Verification.**
+
+- Unit tests passed: 9 tests, 6 of them new, covering selection, LUT interpolation, gamma0 with noise, the height-shift direction and magnitude, AUC and local contrast.
+- ZIP integrity passed.
+- A fresh extraction opened via `file://` in headless Chrome with external DNS blocked. The Sentinel-1 layer loaded (281 × 186 PNG) with the same bounds as the true-colour layer. The legend, inventory, opacity slider and attribution were present, with no external requests or console errors.
+- A screenshot showed dark linear corridors under the OSM tower markers. This is a visual check only.

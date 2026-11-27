@@ -42,3 +42,12 @@ The run contains GeoJSON for the AOI, axis, OSM and predicted points, GeoTIFF ba
 ## Offline Pärnu inspection map
 
 For the recorded run, build the portable map with `python3 -m subgrid.build_map --run runs/parnu-20261126 --output runs/parnu-20261126-map`. Open the resulting `index.html` directly, or run `python3 -m http.server 8000 --bind 127.0.0.1` in that directory. The builder currently accepts the recorded availability only: no run OSM snapshot, orthophoto or independent labels. To add OSM power towers and poles inside the AOI, first run `python3 -m subgrid.osm_power --aoi runs/parnu-20261126/aoi.geojson --out data/raw/osm-power-<area>-<date>`, then pass `--power` with that directory to `build_map`. The data are © OpenStreetMap contributors under ODbL. See the [task run summary](tasks/Parnu-Corridor.md#offline-inspection-map-26-november-2026) for limitations and validation.
+
+To add a Sentinel-1 corridor-contrast layer, acquire calibrated GRD windows, build the composite, then pass `--s1` with the composite directory to `build_map`:
+
+```sh
+python3 -m subgrid.sentinel1 acquire --run runs/parnu-20261126 --out data/raw/s1-grd-<area>-<dates> [--date-range START/END]
+python3 -m subgrid.sentinel1 composite --dir data/raw/s1-grd-<area>-<dates> --run runs/parnu-20261126 --power data/raw/osm-power-<area>-<date>
+```
+
+`acquire` keeps one product per pass covering the AOI and stores ellipsoid gamma0 VV/VH windows in radar geometry, with thermal noise removed, together with the annotation geolocation grid. `composite` geocodes each window onto the run's Sentinel-2 grid by thin-plate spline through height-corrected GCPs. It takes the effective scattering height from ascending/descending agreement, harmonises scene levels, averages over time and applies local contrast normalisation. It scores corridor contrast against OSM power lines and the provisional axis. The scores are diagnostics, not edge accuracy. See the [run summary](tasks/Parnu-Corridor.md#sentinel-1-corridor-contrast-layer-27-november-2026).
