@@ -1,5 +1,28 @@
 # Corridor (Stage A) detection with ML: Pärnu → Estonia
 
+## v4 linear anthropogenic structures — 10 December 2026
+
+Approved by the user on 2026-12-10: relaxed target (any mapped artificial linear structure), ETAK + OSM labels, overnight run, the 29 v3 development AOIs. Development only (grouped 5-fold CV with the cohort's `dev_fold`); no untouched test set. Research record: [Linear structures v4](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Linear_Structures_v4_Experiment.md).
+
+Housekeeping before the run: the v1–v3 code was committed on branch `corridor-detection` (`ad77716`). The old AOI run folders `runs/corridor-train-parnu`, `runs/corridor-test-alutaguse` and `runs/corridor-test2-torva` were removed; their rasters, OSM files and axes are byte-identical copies in `runs/corridor-v3/aois/{parnu,alutaguse,torva}`, so pass those directories to re-run v1/v2 commands below. Also removed: superseded Pärnu map versions v1/v2 and zips, `runs/corridor-aoi-selection-recheck` (identical apart from its command string), the empty `runs/corridor-v3/ml`, and the v1/v2 `arrays*.npz` caches. `scikit-image` was added to `.venv`.
+
+```sh
+PY=.venv/bin/python
+$PY -m subgrid.linear_v4_data acquire     # ETAK WFS + OSM Overpass per AOI -> data/raw/etak-linear-20261210, data/raw/osm-linear-20261210
+$PY -m subgrid.linear_v4_data labels      # -> runs/linear-v4/labels/{aoi}.npz, reference GeoJSON, labels_summary.json
+MPLCONFIGDIR=/private/tmp/subgrid-mpl OMP_NUM_THREADS=8 $PY -m subgrid.linear_v4 run --jobs 4   # -> runs/linear-v4/results_v4.json, oof/, segments/
+# U-Net (needs torch; Intel macOS wheels need numpy<2, so a separate venv was used: torch 2.2.2, numpy 1.26.4, MPS)
+python subgrid/linear_v4_unet.py --target P --iters 3000
+python subgrid/linear_v4_unet.py --target L --iters 3000
+MPLCONFIGDIR=/private/tmp/subgrid-mpl $PY -m subgrid.linear_v4_figures
+```
+
+- ETAK WFS `https://gsavalik.envir.ee/geoserver/etak/wfs`; the EPSG:3301 URN bbox is northing-first. GetCapabilities: fees "puudub", access constraints "puudub"; licence terms not otherwise checked. Per-layer URLs, feature counts and SHA-256 are in each `data/raw/etak-linear-20261210/<aoi>/manifest.json`.
+- OSM snapshot `timestamp_osm_base` 2026-12-10 ≈ 15:56–17:00 UTC; per-AOI manifests in `data/raw/osm-linear-20261210/`. The first acquisition attempt stopped on an Overpass outage (`runs/linear-v4/acquire_attempt1.log`); the resumed run completed all 29.
+- Development history: run 1 used N_tests = (H·W)^2.5, both flanks low and no junction linking (LAS completeness 0.075 at correctness 0.72). The extractor was then changed to junction/gap linking, N_tests = pixels × 16 orientations × 5 thresholds, at least one low flank and an ε sweep; Stage B moved to ε = 8 candidates with the power model's OOF probability as a feature. Logs: `runs/linear-v4/run1.log` … `run4.log`.
+
+Key development results (agreement with ETAK/OSM; AOI-bootstrap 95% intervals in `results_v4.json`): pooled AP power target 0.118 (v3 features) → 0.173 (v4 strip features); LAS target 0.582 → 0.626. Power lines at line level: v3 approach completeness 0.38 / correctness 0.18; power model + v4 features + a-contrario lines 0.34 / 0.28 (ε = 0) and 0.21 / 0.44 (ε = −8); Stage B power 0.12 / 0.54 (p ≥ 0.7). LAS lines at ε = 0: completeness 0.24, correctness 0.63 (0.76 including trails and narrow ditches).
+
 ## v3 Track B continuation — 9 December 2026
 
 The v3 cohort and acquisition were started before this continuation. `runs/corridor-v3/cohort.json` records Python base commit `b5fdeb49325f9c94b5eb6615c924fc18e40125dd`; the v3 modules are uncommitted. It lists 30 development and 10 south-east test AOIs. The recorded minimum development-to-test distance is 39.59 km; an additional check found no shared OSM way IDs between those splits or across development folds. This does not establish that different OSM ways do not represent the same physical line. The selected region is not a verified whole-county holdout, and all windows were selected near mapped lines, so findings would not represent performance over arbitrary landscapes.
