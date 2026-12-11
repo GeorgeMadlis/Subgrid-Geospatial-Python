@@ -1,0 +1,27 @@
+{
+  "frozen_utc": "2026-12-11T15:10:00Z",
+  "decided_by": "tasks/linear-v5-decision-rules.md applied to runs/linear-v5/results_v5.json (run_dev3.log); no test-AOI output existed",
+  "decisions": {
+    "rule1_las_map": "UNET_L (single task, 13 layers): dev F (NMS + NFA, eps 0) 0.614; UNET_LP_E5_s0 0.585, UNET_LP_s0 0.567, UNETS_LP_s0 0.514",
+    "rule2_seeds": "seeds 0, 1, 2; seed 0 on development is the v4 UNET_L out-of-fold map (same settings and data-sampling seeds), copied to oof/UNET_L_s0_L.npz",
+    "rule3_power_map": "single-task power U-Net (UNET_P settings), seeds 0, 1, 2; dev seed 0 is the v4 UNET_P map",
+    "rule4_centreline": "nms (dev F 0.614 against 0.576 for the skeleton)",
+    "rule5_stage_b": "union candidates; extended features rejected: dev power F at p >= 0.5 0.329 (extended) against 0.320 (v4 features), gain 0.009 < 0.01"
+  },
+  "las_map": {"tag_prefix": "UNET_L", "head": "L", "seeds": [0, 1, 2]},
+  "power_map": {"tag_prefix": "UNET_P", "head": "P", "seeds": [0, 1, 2]},
+  "test_final_fits": "python subgrid/linear_v5_unet.py --heads L|P --final --seed 0|1|2 (all 29 dev AOIs, 3000 iterations)",
+  "eps_log10": 0.0,
+  "centreline": "nms",
+  "stage_b": {
+    "candidates_centreline": "nms",
+    "candidate_eps": 8.0,
+    "union_with_power_lines": true,
+    "extended_features": false,
+    "power_threshold": 0.5,
+    "secondary_thresholds": [0.3, 0.7, 0.8, 0.9]
+  },
+  "baselines": ["v4_L_v4_skeleton_nfa (LAS)", "v4_P_v4_nfa (power)"],
+  "tile_bootstrap_px": 200,
+  "test_aois": ["test_v5_01", "test_v5_02", "test_v5_03", "test_v5_04"]
+}

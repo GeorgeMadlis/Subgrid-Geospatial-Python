@@ -391,6 +391,9 @@ def run(args):
                 lines(f'{s}_nfa', lambda it_, j, n=s: extract_lines(probs[n][j], it_['valid'], T(it_), keep_all=True))
             extra_lines += [sg for sg in segs[tag][i] if sg['nfa_log10'] < STAGE_B_EPS]
         pw_cands.append(dedupe_union(cand[i], extra_lines, it))
+    # Same union candidates and probability profiles, with and without the extended (edge/strip, straight-run)
+    # features: the comparison decision rule 5 needs
+    configs['B_v4features_union'] = (pw_cands, extra, False)
     configs['B_v5features_union'] = (pw_cands, extra, True)
     res['stage_b_setup'] = {'las_source': las_src, 'candidates': cand_tag, 'power_sources': ['P_v4'] + pow_srcs,
                             'candidate_eps': STAGE_B_EPS}
