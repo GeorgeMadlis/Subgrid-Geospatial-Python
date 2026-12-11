@@ -420,10 +420,10 @@ def run(args):
 
     for tag, r in res['lines'].items():
         r['aoi_bootstrap_95ci'] = aoi_bootstrap(r['per_aoi'])
-    # GeoJSON of the extended union Stage B for figures
+    # GeoJSON of the union Stage B with v4 features (the configuration frozen for the test) for figures
     gdir = OUT / 'segments'
     gdir.mkdir(parents=True, exist_ok=True)
-    cs, rows = rows_by['B_v5features_union']
+    cs, rows = rows_by['B_v4features_union']
     rm = {(r['aid'], r['idx']): r for r in rows}
     for i, it in enumerate(items):
         feats = [{'type': 'Feature', 'geometry': mapping(s['geom']),

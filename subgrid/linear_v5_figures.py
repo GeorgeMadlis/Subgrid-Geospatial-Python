@@ -63,7 +63,8 @@ def dev_figures():
     curve(ax, L, 'UNET_P_nfa', 'completeness_power', 'correctness_power', color='#dd8452', label='UNET_P (v4) + NFA')
     for j, tag in enumerate(sorted(k for k in L if k.startswith('UNET') and k.endswith('_P_nfa') and '@' not in k and k != 'UNET_P_nfa')):
         curve(ax, L, tag, 'completeness_power', 'correctness_power', color=cols[(j + 4) % 10], label=tag)
-    for cfg, col in (('B_v4features', '#000000'), ('B_v5features', '#777777'), ('B_v5features_union', '#8172b2')):
+    for cfg, col in (('B_v4features', '#000000'), ('B_v5features', '#777777'), ('B_v4features_union', '#e41a1c'),
+                     ('B_v5features_union', '#8172b2')):
         ks = [f'{cfg}_power@p{t}' for t in ('0.3', '0.5', '0.7', '0.8', '0.9') if f'{cfg}_power@p{t}' in L]
         if ks:
             ax.plot([L[k]['completeness_power'] for k in ks], [L[k]['correctness_power'] for k in ks], 'D-', ms=4,
@@ -132,7 +133,7 @@ def dev_figures():
                 g = shape(f['geometry'])
                 axs[2].plot(*g.xy, color='#ffff33', lw=1.0)
         draw_lines(axs[2], it['ref'], lambda q: '#ffffff' if q['cls_name'] in ('power_hv', 'power_mv') else None, lw=0.8)
-        axs[2].set_title('Stage B (union): p_power >= 0.5 red, other lines with p_none < 0.3 yellow;\nmapped power lines white',
+        axs[2].set_title('Stage B (union candidates, v4 features): p_power >= 0.5 red, other lines with p_none < 0.3 yellow;\nmapped power lines white',
                          fontsize=9)
         fig.savefig(FIG / f'v5_map_{aid}.png', dpi=110)
         plt.close(fig)
