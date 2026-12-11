@@ -275,6 +275,14 @@ def dedupe_union(base, extra, it, tol=20.0, frac=0.7):
 
 # ---------- experiment ----------
 
+def json_nfa(v):
+    """log10 NFA for GeoJSON: very long lines can underflow the binomial tail to -inf; write -1000 instead."""
+    if v is None:
+        return None
+    return float(v) if np.isfinite(v) else -1000.0
+
+
+
 def load_v5_probs(items):
     """All v5 U-Net OOF maps, keyed by file stem (e.g. UNET_LP_s0_L)."""
     out = {}
@@ -427,7 +435,7 @@ def run(args):
     rm = {(r['aid'], r['idx']): r for r in rows}
     for i, it in enumerate(items):
         feats = [{'type': 'Feature', 'geometry': mapping(s['geom']),
-                  'properties': {'nfa_log10': s['nfa_log10'], 'src': s.get('src'), 'truth': rm.get((it['aid'], j), {}).get('y'),
+                  'properties': {'nfa_log10': json_nfa(s['nfa_log10']), 'src': s.get('src'), 'truth': rm.get((it['aid'], j), {}).get('y'),
                                  'pred': rm.get((it['aid'], j), {}).get('pred'),
                                  'p_power': rm.get((it['aid'], j), {}).get('p_power'),
                                  'p_none': rm.get((it['aid'], j), {}).get('p_none')}}
@@ -624,7 +632,7 @@ def test(args):
     gdir = OUT / 'test_segments'
     gdir.mkdir(parents=True, exist_ok=True)
     for i, it in enumerate(tst):
-        feats = [{'type': 'Feature', 'geometry': mapping(s['geom']), 'properties': {'output': k, 'nfa_log10': s['nfa_log10']}}
+        feats = [{'type': 'Feature', 'geometry': mapping(s['geom']), 'properties': {'output': k, 'nfa_log10': json_nfa(s['nfa_log10'])}}
                  for k in ('v5_LAS', f"v5_stageB_power@p{sb['power_threshold']:g}", 'v4_L_v4_skeleton_nfa') for s in outputs[k][i]]
         save(gdir / f"{it['aid']}_epsg3301.geojson", {'type': 'FeatureCollection', 'features': feats})
     np.savez_compressed(pred_dir / 'v5_maps_used.npz', **{f"{k}__{it['aid']}": maps[k][i] for k in ('LAS', 'POW')
