@@ -165,12 +165,13 @@ def strip_features(layers):
 
 # ---------- per-AOI preparation (cached) ----------
 
-def prepare_aoi(aid):
-    CACHE.mkdir(parents=True, exist_ok=True)
-    out = CACHE / f'{aid}.npz'
+def prepare_aoi(aid, aois_dir=None, cache=None):
+    cache = cache or CACHE
+    cache.mkdir(parents=True, exist_ok=True)
+    out = cache / f'{aid}.npz'
     if out.exists():
         return aid
-    a = load_aoi_v3(AOIS_DIR / aid)
+    a = load_aoi_v3((aois_dir or AOIS_DIR) / aid)
     names, groups, X = build_features_v3(a)
     keep = [i for i, n in enumerate(names) if groups[n] in FEATURE_ARM_GROUPS['trackB_multiyear']]
     X3 = X[:, :, keep].astype('float32')
@@ -443,14 +444,18 @@ STAGE_B_EPS = 8.0
 
 
 def extract_lines(p, valid, t, low=0.4, high=0.6, max_width=150.0, use_nfa=True, link=True, mask=None,
-                  eps_log10=0.0, keep_all=False):
-    """Return list of dicts with geometry (EPSG:3301 LineString) and attributes."""
+                  eps_log10=0.0, keep_all=False, width_mask=None):
+    """Return list of dicts with geometry (EPSG:3301 LineString) and attributes.
+
+    ``mask`` is the region whose skeleton gives the centrelines (default: hysteresis of p);
+    ``width_mask`` is the region whose distance transform gives line width (default: ``mask``).
+    """
     if mask is None:
         p0 = np.nan_to_num(p)
         mask = apply_hysteresis_threshold(p0, low, high) & valid
     if not mask.any():
         return []
-    edt = ndimage.distance_transform_edt(mask) * RES
+    edt = ndimage.distance_transform_edt(mask if width_mask is None else width_mask) * RES
     branches = []
     for path in skeleton_branches(mask):
         xy = rc_to_xy(path, t)
@@ -915,7 +920,7 @@ def run(args):
         'feature_names_v3': n3, 'feature_names_v4_added': n4,
         'line_tolerance_m': {CLASSES[c]: v for c, v in TOL.items()},
         'line_extraction': {'hysteresis': [0.4, 0.6], 'taus': TAUS, 'max_width_m': 150.0, 'gap_link_m': 100.0,
-                            'gap_link_angle_deg': 30.0, 'nfa_epsilon': 1.0, 'n_tests': '(H*W)^2.5 * len(taus)',
+                            'gap_link_angle_deg': 30.0, 'nfa_epsilon': 0.0, 'n_tests': 'H*W * 16 orientations * len(taus)',
                             'sample_step_m': 20.0, 'flank_offset': 'half-width + 20 m (max 80 m)'},
     })
     save(OUT_DIR / 'results_v4.json', results)

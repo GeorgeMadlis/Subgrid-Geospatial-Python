@@ -250,10 +250,10 @@ def osm_class(tags):
     return None
 
 
-def reference_lines(aid):
+def reference_lines(aid, etak_dir=None, osm_dir=None):
     """Return list of dicts {cls, source, geom (EPSG:3301 LineString)}."""
     out = []
-    ed = RAW_ETAK / aid
+    ed = (etak_dir or RAW_ETAK) / aid
     for layer in ETAK_LAYERS:
         p = ed / f'{layer}.geojson'
         if not p.exists():
@@ -265,7 +265,7 @@ def reference_lines(aid):
             for g in _lines(shape(f['geometry'])):
                 if g.length > 0:
                     out.append({'cls': c, 'source': 'etak', 'layer': layer, 'geom': g})
-    op = RAW_OSM / aid / 'overpass_linear.json'
+    op = (osm_dir or RAW_OSM) / aid / 'overpass_linear.json'
     if op.exists():
         for el in load(op)['elements']:
             if el['type'] != 'way' or len(el.get('geometry', [])) < 2:
@@ -281,8 +281,8 @@ def reference_lines(aid):
 
 # ---------- rasterised labels ----------
 
-def grid_of(aid):
-    with rasterio.open(AOIS_DIR / aid / 'SCL.tif') as src:
+def grid_of(aid, aois_dir=None):
+    with rasterio.open((aois_dir or AOIS_DIR) / aid / 'SCL.tif') as src:
         return src.transform, src.shape
 
 
@@ -294,10 +294,10 @@ def pixel_xy(transform, shape_):
     return shapely.points(xs.ravel(), ys.ravel())
 
 
-def build_labels(aid):
-    transform, shp = grid_of(aid)
+def build_labels(aid, aois_dir=None, etak_dir=None, osm_dir=None):
+    transform, shp = grid_of(aid, aois_dir)
     pts = pixel_xy(transform, shp)
-    refs = reference_lines(aid)
+    refs = reference_lines(aid, etak_dir, osm_dir)
     h, w = shp
     dist = {}
     for c in ALL_CLASSES:
