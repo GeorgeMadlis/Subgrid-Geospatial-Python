@@ -1,5 +1,30 @@
 # Corridor (Stage A) detection with ML: Pärnu → Estonia
 
+## v5 linear structures and frozen test — 11 December 2026
+
+Requested by the user on 2026-12-11: carry out the v4 "suggested next steps". Research records: [v5 development](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Linear_Structures_v5_Development.md) · [v5 frozen test](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Linear_Structures_v5_Frozen_Test.md). Decision rules: `tasks/linear-v5-decision-rules.md` (written before the variant results); frozen protocol: `tasks/linear-v5-protocol.json` (commit 1338d83, before any test output).
+
+```bash
+PY=.venv/bin/python; T=<torch env python>
+$PY -m subgrid.linear_v5_data edges                 # ETAK land-cover edges -> runs/linear-v5/edges/
+$PY -m subgrid.linear_v5_data select-test           # -> runs/linear-v5/cohort-test.json (4 x 10 km AOIs)
+$PY -m subgrid.linear_v5_data acquire-test          # S2/WorldCover/OSM (v3) + ETAK/OSM linear + land cover
+$PY -m subgrid.linear_v5_data labels-test
+$PY -m subgrid.linear_v5_data edges --include-test
+$T subgrid/linear_v5_unet.py --heads LP [--strip] [--edge-weight 5] --seed 0   # variants (runs/linear-v5/gpu_queue.txt)
+$T subgrid/linear_v5_unet.py --heads L|P --seed 1|2                           # seeds of the chosen config
+$T subgrid/linear_v5_unet.py --heads L|P --final --seed 0|1|2 --predict-cache runs/linear-v5/test_cache --predict-aois test_v5_01 ... test_v5_04
+$PY -m subgrid.linear_v5 run --jobs 4 --stage-b-nms [--stage-b-las UNET_L_L_seedmean --stage-b-power UNET_P_P_seedmean]
+$PY -m subgrid.linear_v5 test                       # once; -> runs/linear-v5/results_test_v5.json
+$PY -m subgrid.linear_v5_figures dev|test
+$PY -m subgrid.linear_v5_audit build                # blinded orthophoto chips; `score` after human labelling
+```
+
+- Test caches were built with `linear_v4.prepare_aoi(aid, aois_dir, cache)` into `runs/linear-v5/test_cache/` (log `prepare_test.log`). Dev seed 0 of UNET_L/UNET_P is the v4 OOF map copied to `runs/linear-v5/oof/UNET_{L,P}_s0_{L,P}.npz`.
+- The first `test` invocation computed and printed every metric, then failed writing GeoJSON (log10 NFA = −inf for long lines). Commit 31e136d fixed serialisation only; the rerun printed identical metrics (`test_run1_crashed_on_geojson.log`, `test_run.log`).
+- Key results: dev (seed means) LAS C 0.539 / K 0.767, Stage B power (p ≥ 0.5) 0.252 / 0.567. Test: LAS 0.614 / 0.686 (v4 baseline 0.291 / 0.599); Stage B power 0.219 / 0.200 (P_v4 baseline 0.258 / 0.102). Power-line density on test is 0.94 km/km² against 2.61 on dev.
+- Not done: the orthophoto audit (`runs/linear-v5/audit/`) is unlabelled.
+
 ## v4 linear anthropogenic structures — 10 December 2026
 
 Approved by the user on 2026-12-10: relaxed target (any mapped artificial linear structure), ETAK + OSM labels, overnight run, the 29 v3 development AOIs. Development only (grouped 5-fold CV with the cohort's `dev_fold`); no untouched test set. Research record: [Linear structures v4](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Linear_Structures_v4_Experiment.md).
