@@ -51,3 +51,9 @@ python3 -m subgrid.sentinel1 composite --dir data/raw/s1-grd-<area>-<dates> --ru
 ```
 
 `acquire` keeps one product per pass covering the AOI and stores ellipsoid gamma0 VV/VH windows in radar geometry, with thermal noise removed, together with the annotation geolocation grid. `composite` geocodes each window onto the run's Sentinel-2 grid by thin-plate spline through height-corrected GCPs. It takes the effective scattering height from ascending/descending agreement, harmonises scene levels, averages over time and applies local contrast normalisation. It scores corridor contrast against OSM power lines and the provisional axis. The scores are diagnostics, not edge accuracy. See the [run summary](tasks/Parnu-Corridor.md#sentinel-1-corridor-contrast-layer-27-november-2026).
+
+## Corridor detection with machine learning
+
+`subgrid.corridor_data` acquires Sentinel-2 L2A (10 bands + SCL), ESA WorldCover 2021 and OSM power and transport layers on one EPSG:3301 10 m grid. It also selects comparable test AOIs along Estonian high-voltage lines. `subgrid.corridor_ml` (v1) and `subgrid.corridor_ml_v2` train a pixel classifier on weak OSM corridor labels, freeze the protocol, and assess it once on a held-out AOI. They need `scikit-learn` and `scipy`, for example in a `.venv` created with `--system-site-packages`. See the [task note](tasks/Corridor-Detection-ML.md) for commands, provenance and results. Labels come from OSM and are not verified corridor boundaries.
+
+`subgrid.linear_v4_data` and `subgrid.linear_v4` (v4) widen the target to linear anthropogenic structures labelled from ETAK and OSM, add Hessian strip features, extract significance-tested lines (a-contrario NFA) from the pixel probabilities and classify segments. `subgrid.linear_v4_unet` is an optional U-Net comparison that needs `torch`. They also need `scikit-image`. Results are development cross-validation against mapped references.
