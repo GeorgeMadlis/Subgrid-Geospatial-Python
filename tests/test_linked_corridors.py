@@ -6,6 +6,7 @@ from shapely.geometry import LineString, mapping
 from subgrid import linked_corridors as lc
 from subgrid import moss_las_eval as las
 from subgrid.corridor_axes import axes
+from subgrid.corridor_spacing import best_fit
 
 
 def horizontal(a, b, y=0):
@@ -78,6 +79,21 @@ class AxisTests(unittest.TestCase):
 
 
 class RadarTests(unittest.TestCase):
+    def test_paired_ignores_missing_edge_data_in_saved_tower_records(self):
+        tower = {'vv_span_ends': [None, -8., -6.], 'vv_span_mid': [-5., -9., -7.]}
+        result = lc.paired([0, 1, 2], [{'way': 42}] * 3, tower)
+        self.assertEqual(result['valid'], 2)
+        self.assertEqual(result['mean_db'], 1.)
+        self.assertIsNone(result['p'])
+
+    def test_best_grid_counts_each_support_once(self):
+        x = np.array([0, 290, 580, 870, 1210, 1450])
+        fit = best_fit(x, lc.BANDS['narrow'])
+        self.assertEqual(fit['period_m'], 290)
+        self.assertEqual(fit['matches'], 5)
+        self.assertFalse(fit['aligned'][4])
+        self.assertEqual(fit['fraction'], 5 / 6)
+
     def test_reference_runs_break_on_missing_nodes_ways_and_distance(self):
         spans = [dict(way=1 if i < 3 else 2, nodes=[i, i+1], vcls='hv',
                       a=[300*i, 0], b=[300*(i+1), 0], mid=[300*i+150, 0]) for i in range(6)]

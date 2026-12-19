@@ -139,8 +139,8 @@ def hv_runs(spans, line=None, valid=None):
 
 def paired(run, spans, tower):
     """Reference-only comparison, never used to place the comb."""
-    ends = np.asarray(tower['vv_span_ends'])[run]
-    mid = np.asarray(tower['vv_span_mid'])[run]
+    ends = np.asarray(tower['vv_span_ends'], dtype=float)[run]
+    mid = np.asarray(tower['vv_span_mid'], dtype=float)[run]
     delta = (ends - mid)[np.isfinite(ends) & np.isfinite(mid)]
     return {'way': spans[run[0]]['way'], 'spans': len(run), 'valid': len(delta),
             'mean_db': float(delta.mean()) if len(delta) else None,
