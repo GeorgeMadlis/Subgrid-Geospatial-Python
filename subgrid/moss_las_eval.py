@@ -266,17 +266,9 @@ def db(x):
         return 10 * np.log10(x)
 
 
-def s1_object_features(ln, width, s1, spacing):
-    """Profiles of the RTC temporal mean along a line.
-
-    The along-line profile is the maximum over cross-offsets -10..+10 m (5 m steps), so a support
-    standing up to 10 m from the extracted centreline is caught. Background is a 200 m running
-    median; a bright point is a local maximum (+-50 m) at least 3 dB above it.
-    """
-    t5 = s1['transform']
+def profile_points(ln):
+    """Positions and unit normals at 5 m intervals, including across any linked gaps."""
     L = ln.length
-    if L < 60:
-        return None
     s = np.arange(S1_STEP / 2, L, S1_STEP)
     pts = shapely.get_coordinates(shapely.line_interpolate_point(ln, s))
     pa = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.clip(s - 5, 0, L)))
@@ -285,21 +277,38 @@ def s1_object_features(ln, width, s1, spacing):
     nr = np.linalg.norm(d, axis=1, keepdims=True)
     nr[nr == 0] = 1
     nrm = np.column_stack([-d[:, 1], d[:, 0]]) / nr
+    return pts, nrm
+
+
+def profile_excess(A, t5, pts, nrm):
+    """Cross-track maximum within 10 m, in dB over a 200 m running median."""
+    cross = np.stack([_s1_sample(A, t5, pts + nrm * o) for o in (-10, -5, 0, 5, 10)])
+    prof = np.fmax.reduce(cross, axis=0)
+    if np.isfinite(prof).sum() < 10:
+        return None
+    P = db(prof)
+    valid = np.isfinite(P)
+    P = np.where(valid, P, np.nanmedian(P))
+    return cross[2], P - ndimage.median_filter(P, size=41, mode='nearest'), valid
+
+
+def s1_object_features(ln, width, s1, spacing):
+    """RTC mean profiles, local maxima (+-50 m) at least 3 dB above background and comb tests."""
+    t5 = s1['transform']
+    L = ln.length
+    if L < 60:
+        return None
+    pts, nrm = profile_points(ln)
     feats = {}
     excess = {}
     off_f = min(max(width, 10.0) / 2 + 20.0, 80.0)
     for pol in ('vv', 'vh'):
         A = s1[f'{pol}_mean']
-        cross = np.stack([_s1_sample(A, t5, pts + nrm * o) for o in (-10, -5, 0, 5, 10)])
-        centre = cross[2]
-        prof = np.nanmax(cross, 0)
-        flank = np.concatenate([_s1_sample(A, t5, pts + nrm * off_f), _s1_sample(A, t5, pts - nrm * off_f)])
-        if np.isfinite(prof).sum() < 10:
+        profile = profile_excess(A, t5, pts, nrm)
+        if profile is None:
             return None
-        P = db(prof)
-        P = np.where(np.isfinite(P), P, np.nanmedian(P))
-        B = ndimage.median_filter(P, size=41, mode='nearest')
-        E = P - B
+        centre, E, _ = profile
+        flank = np.concatenate([_s1_sample(A, t5, pts + nrm * off_f), _s1_sample(A, t5, pts - nrm * off_f)])
         locmax = E >= ndimage.maximum_filter(E, size=21, mode='nearest')
         peaks = np.flatnonzero(locmax & (E >= 3.0))
         km = L / 1000
@@ -342,16 +351,16 @@ def _comb_value(W, t, P):
     return W[idx].mean(1).max()
 
 
-def comb_test(E, rng):
+def comb_test(E, rng, periods_m=COMB_PERIODS_M):
     """Periodic bright-point (tower comb) scan on an along-line excess profile E (dB, 5 m samples).
 
     W is E maximised over +-10 m so a tooth tolerates small positional errors. The statistic is the
-    best comb mean over periods in COMB_PERIODS_M and all phases (teeth k * P). Null: the same
+    best comb mean over periods in periods_m and all phases (teeth k * P). Null: the same
     statistic for irregular combs of the same density on the same profile (gaps uniform in
     [0.5 P, 1.5 P], all phases), so the test asks whether regular spacing beats irregular spacing.
     Returns (z, one-sided p, best period m, teeth at best period).
     """
-    periods = [int(round(p / S1_STEP)) for p in COMB_PERIODS_M]
+    periods = [int(round(p / S1_STEP)) for p in periods_m]
     N = len(E)
     if N < 3 * periods[0]:
         return np.nan, np.nan, np.nan, 0
