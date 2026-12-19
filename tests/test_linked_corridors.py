@@ -5,6 +5,7 @@ from shapely.geometry import LineString, mapping
 
 from subgrid import linked_corridors as lc
 from subgrid import moss_las_eval as las
+from subgrid.corridor_axes import axes
 
 
 def horizontal(a, b, y=0):
@@ -55,6 +56,25 @@ class LinkingTests(unittest.TestCase):
         self.assertEqual([meta['rule'] for _, meta in result], ['gap3', 'gap6'])
         fs[1]['properties']['truth'] = 'road'
         self.assertEqual(lc.candidates(fs, 'dev', 289)[1], result)
+
+
+class AxisTests(unittest.TestCase):
+    def test_fragment_chords_tolerate_locally_bent_ends(self):
+        lines = [LineString([(0, 0), (1000, 0), (1010, 25)]), horizontal(3100, 2000),
+                 horizontal(30, 1010), LineString([(1500, -800), (1500, 800)])]
+        result = list(axes(lines, 289))
+        self.assertEqual(len(result), 1)
+        line, meta = result[0]
+        self.assertEqual(meta['fragments'], [0, 1, 2])
+        self.assertAlmostEqual(line.length, 3100)
+        self.assertTrue(0.65 < meta['coverage'] < 0.7)
+        self.assertTrue(970 <= meta['max_gap_m'] <= 1000)
+
+    def test_duplicate_fragments_cannot_fill_holes(self):
+        a = horizontal(0, 700)
+        self.assertEqual(list(axes([a, a, horizontal(2300, 3000)], 289)), [])
+        self.assertEqual(list(axes([horizontal(0, 1500), horizontal(3400, 4900)], 289)), [])
+        self.assertEqual(list(axes([horizontal(0, 1500), horizontal(2000, 3500, 200)], 289)), [])
 
 
 class RadarTests(unittest.TestCase):
