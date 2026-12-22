@@ -1,0 +1,121 @@
+{
+  "frozen_utc": "2026-12-22T06:37:14.339939+00:00",
+  "decided_by": "tasks/power-hv-v7-test-rules.md applied to runs/power-hv-20261221/floor/floor.json; no v7 fresh-area imagery, labels or outputs existed",
+  "rules_sha256": "c005995a9f8fa990e8da53d607920f00c4317b4a74adc4464618a681c852c8df",
+  "floor_rules_sha256": "1dcaf52ef6577bcc359a991659262d9ea7df6d8449617d0b2bca376beffd2a62",
+  "floor_sha256": "7cf231e6807c902626d1138d11fb3598eb25e40ab4bb3095c0442c89c244ce11",
+  "fresh_cohort": "runs/power-hv-20261222/fresh/cohort.json",
+  "fresh_cohort_sha256": "909dde151180e5c5a21d22cfc2448c09d0ab7977a6a730f7996bdcb345a25912",
+  "fresh_areas": {
+    "fresh_v7_01": "110 kV",
+    "fresh_v7_02": ">=220 kV",
+    "fresh_v7_03": "110 kV",
+    "fresh_v7_04": "110 kV",
+    "fresh_v7_05": "110 kV",
+    "fresh_v7_06": "110 kV"
+  },
+  "target": "power_hv (>= 110 kV); C_hv over hv reference samples (40 m); K_hv = detection samples matched to power_hv / all valid detection samples",
+  "v7_config": {
+    "W": 300.0,
+    "T": "yhv",
+    "D": "dev29+large"
+  },
+  "v7_key": "W300_yhv_dev29+large",
+  "v7_tau": 0.35,
+  "v7_training_areas": {
+    "development": [
+      "parnu",
+      "alutaguse",
+      "torva",
+      "dev_01",
+      "dev_02",
+      "dev_03",
+      "dev_04",
+      "dev_05",
+      "dev_06",
+      "dev_07",
+      "dev_08",
+      "dev_09",
+      "dev_10",
+      "dev_11",
+      "dev_12",
+      "dev_13",
+      "dev_15",
+      "dev_16",
+      "dev_17",
+      "dev_18",
+      "dev_19",
+      "dev_20",
+      "dev_21",
+      "dev_22",
+      "dev_23",
+      "dev_24",
+      "dev_25",
+      "dev_26",
+      "dev_27"
+    ],
+    "spent": [
+      "test_v5_01",
+      "test_v5_02",
+      "test_v5_03",
+      "test_v5_04",
+      "fresh_hv_01",
+      "fresh_hv_02",
+      "fresh_hv_03",
+      "fresh_hv_04",
+      "fresh_hv_06",
+      "fresh_hv_07",
+      "fresh_hv_08",
+      "fresh_hv_09"
+    ]
+  },
+  "v7_development_scores": {
+    "C_hv": 0.5437412750116333,
+    "K_hv": 0.29806014314980145,
+    "F_hv": 0.3850494873729063,
+    "detected_km": 395.39
+  },
+  "v5_config": {
+    "W": 150.0,
+    "T": "y5",
+    "D": "dev29"
+  },
+  "v5_tau": 0.5,
+  "secondary": {
+    "v5@0.55": {
+      "config": {
+        "W": 150.0,
+        "T": "y5",
+        "D": "dev29"
+      },
+      "tau": 0.55
+    },
+    "v6": {
+      "config": {
+        "W": 150.0,
+        "T": "y5",
+        "D": "dev29"
+      },
+      "tau": 0.8
+    },
+    "P_v4_nfa": "P_v4 + NFA (log10 NFA < 0)"
+  },
+  "success": {
+    "statistic": "dK_hv = K_hv(v7) - K_hv(v5@0.5), pooled counts",
+    "delta": 0.03,
+    "guardrail": "C_hv(v7) >= C_hv(v5@0.5) - 0.05 (point estimate)",
+    "guard": 0.05,
+    "bootstrap": "paired area bootstrap, 10,000 replicates, seed 20261221, percentile 95%",
+    "verdicts": [
+      "established worthwhile improvement: lower >= delta",
+      "success: dK >= delta and lower > 0",
+      "improvement below the margin: lower > 0 and dK < delta",
+      "inconclusive: interval includes 0 and upper >= delta",
+      "fell short: upper < delta"
+    ]
+  },
+  "scene_fallback_min_clear": 0.98,
+  "min_valid_fraction": 0.98,
+  "python_source_commit": "da6ad811953819c8cd65a547323144c785569e38",
+  "source_sha256": "6f9421d2b517003e515fca7e2d4e8e701d1f42ecf8e91ff8e5ff2ee986ed3844"
+}
