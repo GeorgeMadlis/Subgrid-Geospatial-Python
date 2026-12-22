@@ -1,0 +1,90 @@
+{
+  "frozen_utc": "2026-12-21T16:51:59.723590+00:00",
+  "decided_by": "tasks/power-hv-v6-decision-rules.md applied to runs/power-hv-20261221/develop/develop.json; no fresh-area imagery, labels or outputs existed",
+  "rules_sha256": "26d0e78e00d213db146462b3bd42d879dbc3a6631395c9830f538baa8325f8b5",
+  "develop_sha256": "e9eb4b7deeab247c2e5498e5fda5daab33e27444f26ed72a82b1ab652b4b46b1",
+  "fresh_cohort": "runs/power-hv-20261221/fresh/cohort.json",
+  "fresh_cohort_sha256": "9c09c46da6591633e05f4ca63e1ceaa197b0848b0c26bbdea197125526225d61",
+  "target": "power_hv (>= 110 kV); C_hv over hv reference samples (40 m); K_hv = detection samples matched to power_hv / all valid detection samples",
+  "choice": {
+    "chosen": "W150_y5_dev29",
+    "best_F_hv": 0.2963360317959495,
+    "tied_within_0.01": [
+      "W150_y5_dev29",
+      "W300_y5_dev29"
+    ],
+    "n_changes": 0,
+    "tau_star": 0.8
+  },
+  "development_scores": {
+    "W150_y5_dev29": {
+      "tau_star": 0.8,
+      "F_hv_star": 0.2963360317959495,
+      "F_hv_at_0.5": 0.20690072652370733
+    },
+    "W150_y5_dev29+large": {
+      "tau_star": 0.5,
+      "F_hv_star": 0.23265809560286038,
+      "F_hv_at_0.5": 0.23265809560286038
+    },
+    "W150_yhv_dev29": {
+      "tau_star": 0.5,
+      "F_hv_star": 0.21716725121894315,
+      "F_hv_at_0.5": 0.21716725121894315
+    },
+    "W150_yhv_dev29+large": {
+      "tau_star": 0.3,
+      "F_hv_star": 0.2056677103594141,
+      "F_hv_at_0.5": 0.17227077119556042
+    },
+    "W300_y5_dev29": {
+      "tau_star": 0.8,
+      "F_hv_star": 0.2882738365278664,
+      "F_hv_at_0.5": 0.21668675273563226
+    },
+    "W300_y5_dev29+large": {
+      "tau_star": 0.5,
+      "F_hv_star": 0.23989582602167084,
+      "F_hv_at_0.5": 0.23989582602167084
+    },
+    "W300_yhv_dev29": {
+      "tau_star": 0.4,
+      "F_hv_star": 0.20559902848769238,
+      "F_hv_at_0.5": 0.1906775937029484
+    },
+    "W300_yhv_dev29+large": {
+      "tau_star": 0.4,
+      "F_hv_star": 0.211823788837629,
+      "F_hv_at_0.5": 0.20987743529132
+    }
+  },
+  "v6_config": {
+    "W": 150.0,
+    "T": "y5",
+    "D": "dev29"
+  },
+  "v6_tau": 0.8,
+  "v5_config": {
+    "W": 150.0,
+    "T": "y5",
+    "D": "dev29"
+  },
+  "v5_tau": 0.5,
+  "secondary_baseline": "P_v4 + NFA (log10 NFA < 0)",
+  "pixel_maps": "frozen v5 final fits (runs/linear-v5/test_pred/UNET_{L,P}_s{0,1,2}.pt, seed means) run on the Mac mini; P_v4 refitted on the 29 development areas, reproduction checked on test_v5_03",
+  "success": {
+    "delta": 0.03,
+    "guardrail": 0.05,
+    "bootstrap": "paired area bootstrap, 10,000 replicates, seed 20261221, percentile 95%",
+    "verdicts": [
+      "established worthwhile improvement: lower >= delta",
+      "success: dF >= delta and lower > 0",
+      "improvement below the margin: lower > 0 and dF < delta",
+      "inconclusive: interval includes 0 and upper >= delta",
+      "fell short: upper < delta"
+    ],
+    "guardrails": "C_hv and K_hv of v6 not below v5 by more than 0.05"
+  },
+  "note": "The chosen configuration changes only the threshold (0.5 -> 0.8). The wide-corridor width cap (300 m) tied within 0.01 and lost on the fewest-changes rule.",
+  "python_source_commit": "da6ad811953819c8cd65a547323144c785569e38"
+}
