@@ -1,7 +1,8 @@
 # Power corridor rescoring: decision rules (draft 2)
 
-**Status: draft 2 for approval, 24 December 2026.** Written before any rescoring code or result. Values marked
-**[decide]** are proposals. Nothing runs until they are approved. Changes from draft 1 are listed in §10.
+**Status: approved by the user on 24 December 2026, with the proposed values.** Written before any rescoring code
+or result. Values marked **[approved]** were proposals in draft 2 and were accepted unchanged. Changes from draft 1
+are listed in §10.
 
 - **Question:** how many of the 154 high-voltage spans "missing at extraction" are explained by scoring each mapped
   line separately, and where were the others lost?
@@ -29,10 +30,10 @@ scores show.** Only their interpretation can change.
 One **corridor** is a strip carrying one or more mapped overhead lines of ≥ 110 kV (class 1, ETAK or OSM).
 
 - **Parallel:** local directions differ by at most 20°, modulo 180°.
-- **Duplicate:** parallel reference lines at most 15 m apart are one line. **[decide: 15 m]** The distribution of
+- **Duplicate:** parallel reference lines at most 15 m apart are one line. **[approved: 15 m]** The distribution of
   ETAK–OSM offsets is plotted at the inspection (§8), before any score is opened.
 - **Same corridor:** parallel lines whose neighbours are at most 100 m apart for at least 200 m of route, provided
-  the outermost lines are also at most 100 m apart. **[decide: 100 m, 200 m]**
+  the outermost lines are also at most 100 m apart. **[approved: 100 m, 200 m]**
 - **Wider chains, branches and junctions** (for example lines at 0, 90 and 180 m) are not grouped automatically.
   The user groups or splits them at the inspection. Any left open are class U in Part A. Part B leaves them out and
   reports their length.
@@ -128,8 +129,8 @@ cover every span, so real-minus-shifted differences always sum to zero and are n
 
 | Result, out of 154 | Consequence |
 |---|---|
-| Class A minus its expected chance count ≥ 52 (one third) **[decide]** | Scoring explains a substantial part. Make S2 the primary score for future work and restate the baselines. |
-| A + U ≤ 15 (10%), without subtracting chance **[decide]** | Separate scoring of lines explains little. Report S2 as secondary. This does not show that the clearing went unrecognised: check the offsets. |
+| Class A minus its expected chance count ≥ 52 (one third) **[approved]** | Scoring explains a substantial part. Make S2 the primary score for future work and restate the baselines. |
+| A + U ≤ 15 (10%), without subtracting chance **[approved]** | Separate scoring of lines explains little. Report S2 as secondary. This does not show that the clearing went unrecognised: check the offsets. |
 | Anything else | Unresolved. Report both scores. The user chooses the primary score. |
 
 ### What comes next?
@@ -143,7 +144,7 @@ the main result.
 
 - **Work on extraction** if E > N and E\* > N\*.
 - **Write rules for an exploratory feature probe** if N ≥ E and class C spans occur in at least three corridor
-  systems. **[decide: three]**
+  systems. **[approved: three]**
 - **Otherwise,** report the evidence as insufficient and stop.
 
 ### Stability
