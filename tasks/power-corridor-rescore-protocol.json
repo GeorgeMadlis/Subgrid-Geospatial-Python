@@ -1,0 +1,26 @@
+{
+  "frozen_utc": "2026-12-24T08:36:30.738777+00:00",
+  "decided_by": "the user, after inspecting the reference-only maps of runs/power-corridor-rescore-20261224; no rescored detections, coverages or span classes existed",
+  "rules": "tasks/power-corridor-rescore-rules.md",
+  "rules_sha256": "201b70dde907334eb74e9554e1f9469d9b21c44cd102f0dfba141d0427c988d1",
+  "run": "runs/power-corridor-rescore-20261224",
+  "groupings": "runs/power-corridor-rescore-20261224/groupings.json",
+  "groupings_sha256": "3fd05ef5a76541da994f5fe47a92181ea0c3591b075d8d3380c0f60f0ab0ed89",
+  "check_passed": true,
+  "source_sha256": "f073db0c57c344d9739e7064c466fb122451020ee8ee876d71da88b69a475f97",
+  "revision": "d06d1ce05dca1e5c912bf987ed36871dcacc7b60",
+  "decisions": {
+    "test_v5_03": {
+      "X00": {
+        "decision": "group",
+        "pieces": [
+          "L000.1",
+          "L000.3",
+          "L002.1",
+          "L002.3",
+          "L001.0"
+        ]
+      }
+    }
+  }
+}
