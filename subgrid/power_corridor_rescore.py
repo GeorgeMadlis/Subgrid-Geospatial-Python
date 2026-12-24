@@ -800,8 +800,10 @@ def saved_segments(cohort, aid):
 
 
 def write_csv(path, rows):
+    """Columns are every key found in any row, in order of first appearance; missing values are blank."""
+    fields = list(dict.fromkeys(k for r in rows for k in r)) or ['empty']
     with path.open('x', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ['empty'])
+        w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
 

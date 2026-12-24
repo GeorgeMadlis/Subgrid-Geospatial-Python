@@ -6,7 +6,7 @@ Follows the [approved decision rules](power-corridor-rescore-rules.md) (SHA-256 
 `runs/power-corridor-rescore-20261224/`. No training, downloads, new imagery or changes to existing modules,
 protocols or run folders.
 
-**Status: `prepare` and `check` done; groupings decided and frozen on 24 December 2026. `score` has not been run.**
+**Status: done. Groupings frozen and `score` run on 24 December 2026; outputs in `runs/power-corridor-rescore-20261224/score/`.**
 
 ## Commands
 
@@ -92,6 +92,64 @@ change to `groupings.json` (line 258, `"open"` to `"group"`). A dry run on the r
 [`power-corridor-rescore-protocol.json`](power-corridor-rescore-protocol.json) freezes the rules
 (`201b70dd…88d1`) and `groupings.json` (`3fd05ef5…ed89`), with the checked module hash `f073db0c…`. The `score`
 gate accepts it.
+
+## First `score` attempt and fix
+
+The first `score` run (08:41–08:46 UTC) computed Parts A and B and the sensitivity runs, then stopped writing
+`part_a_spans.csv`: `write_csv` took its columns from the first row, and the B2 stage columns occur only on B2
+rows. It wrote one row and no summary. Before the fix, its log showed per-area Part A class counts only, with no
+coverages, chance rates or decisions. That attempt is kept in `score-failed-20261224/`, and the first check in
+`check-f073db0c.json` and `.log`.
+
+The fix changes only `write_csv`: its columns are now every key in any row, in order of first appearance. A
+nineteenth synthetic test covers it. The full suite passed (88 tests), `check` passed again with the same section 8
+values under module SHA-256 `78c2bd3a…`, and `score` reran from the start. The protocol's rules and groupings
+hashes are unchanged; its recorded module hash `f073db0c…` is the code that passed the first check.
+
+## Results of `score`
+
+### Part A: the 154 spans (S2, T = 40 m)
+
+| U | A | B1 | B2 | C2 | C1 | C0 |
+|---|---|---|---|---|---|---|
+| 2 | 2 | 34 | 97 | 14 | 5 | 0 |
+
+- **Chance:** 2 spans in A against 4.7 expected from shifted controls; 148 spans had shifted positions.
+- **Both U spans** have invalid pixels. No grouping is open after X00 was grouped.
+- **`test_v5_03`:** A 2, B1 27, B2 62, C2 2, U 1. Without it: U 1, B1 7, B2 35, C2 12, C1 5.
+- **Where B2 spans were lost**, per map: LAS mostly at the mask (67 of 97), the power U-Net at the mask (88),
+  P_v4 at the centreline (43).
+- **Does scoring explain the losses?** A + U = 4 ≤ 15, so "separate scoring explains little". **Unstable:** under
+  S3 (T = 60 m), A rises to 28 (17.2 above chance; 27 of them in `test_v5_03`) and A + U = 31, so the result is
+  "unresolved". Under section 7, no action follows from this decision.
+- **What comes next?** E = 131 > N = 19 and E\* = 124.4 > N\* = 25.6 (shifted share of N 0.74), so "work on
+  extraction". Stable: S3, each corridor system left out, and U assigned to E or to N give the same answer.
+- **Against the recorded expectation:** as predicted, most `test_v5_03` spans fall in B rather than A, and S2 and
+  S3 disagree there.
+
+### Part B: coverage by cohort
+
+The order of methods does not change in any variant or cohort. S0_domain equals S0, because no chain is open.
+
+| Cohort, method | C at S0 | C at S2 | K at S0 | K at S2 | Chance C at S0 | Chance C at S2 |
+|---|---|---|---|---|---|---|
+| v5 test, v5 power | 0.414 | 0.386 | 0.138 | 0.104 | 0.038 | 0.007 |
+| v5 test, v5 LAS | 0.476 | 0.384 | 0.027 | 0.020 | 0.188 | 0.067 |
+| v6 fresh, v6 | 0.521 | 0.491 | 0.496 | 0.434 | 0.011 | 0.003 |
+| v6 fresh, v5 | 0.644 | 0.577 | 0.223 | 0.183 | 0.054 | 0.015 |
+| v6 fresh, P_v4 + NFA | 0.610 | 0.516 | 0.087 | 0.076 | 0.084 | 0.022 |
+| v7 fresh, v7 | 0.322 | 0.275 | 0.197 | 0.167 | 0.020 | 0.002 |
+| v7 fresh, v6 | 0.253 | 0.233 | 0.321 | 0.289 | 0.010 | 0.002 |
+| v7 fresh, v5 | 0.456 | 0.348 | 0.130 | 0.101 | 0.071 | 0.013 |
+| v7 fresh, v5 at 0.55 | 0.430 | 0.336 | 0.147 | 0.118 | 0.051 | 0.008 |
+| v7 fresh, P_v4 + NFA | 0.364 | 0.302 | 0.063 | 0.052 | 0.081 | 0.014 |
+
+- Detected length per km hit roughly doubles from S0 to D because removing duplicates halves the reference length;
+  read it within a variant, not across S0 and D.
+- Chance rates are marked unreliable for 17 v7 corridors at S0 (18 at S2, 22 at S3), where fewer than half the
+  shifted positions remain, and for 1 to 2 corridors in the other cohorts.
+- All variants, per-area counts and the sensitivity runs are in `part_b.json` and `sensitivity.json`. The
+  sensitivity runs leave chains open, so their U counts (65, 92 and 94) are not comparable with the primary run.
 
 ## Limitations
 

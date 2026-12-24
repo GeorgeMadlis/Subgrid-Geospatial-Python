@@ -196,5 +196,20 @@ class Classes(unittest.TestCase):
         self.assertFalse(st['stable']['next'])                       # U to N reverses the next step
 
 
+
+class Outputs(unittest.TestCase):
+    def test_csv_rows_with_different_columns(self):
+        import csv, tempfile
+        from pathlib import Path
+        rows = [{'span': 1, 'cls': 'C2'}, {'span': 2, 'cls': 'B2', 'b2_stage_LAS': 'raster'}]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'spans.csv'
+            R.write_csv(path, rows)
+            with path.open(newline='') as f:
+                got = list(csv.DictReader(f))
+        self.assertEqual(list(got[0]), ['span', 'cls', 'b2_stage_LAS'])
+        self.assertEqual([r['b2_stage_LAS'] for r in got], ['', 'raster'])
+
+
 if __name__ == '__main__':
     unittest.main()
