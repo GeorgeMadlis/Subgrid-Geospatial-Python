@@ -5,6 +5,7 @@ See tasks/JEPA-WP1.md and the research plan 03_Disciplines/JEPA_Power_Line_Detec
 Commands (run from the repository root)
   stage  --wp0 DIR --out DIR      bundle (training and inner-validation inputs, training labels only) and protocol
   score  --stage DIR --result DIR G1 screen: average precision by inner-validation component, diagnostics, controls
+  seeds  --stage DIR --results DIR...  seed-rerun summary against the rule in SEED_RULE (score each run first)
 
 The worker (subgrid/jepa_wp1_worker.py) trains and probes. Inner-validation labels and outer-partition inputs
 never enter the bundle.
@@ -39,6 +40,19 @@ G1 = {
 }
 
 
+SEED_RULE = {
+    'seeds': [17, 18, 19, 20, 21],
+    'varies': 'encoder, predictor and random-encoder initialisation, and the training crop and mask stream; '
+              'data, normalisation, diagnostic batch, reference crops, probe recipe and scoring fixed',
+    'holds': 'dense JEPA passes the diagnostics and has mean AP above both simple probes of the same seed in at '
+             'least 4 of the 5 seeds, and its mean over seeds of (dense - better simple probe) is positive',
+    'report': 'per-seed table; mean and SD over seeds by arm; paired differences dense-raw, dense-random, '
+              'dense-pixel, jepa-pixel and dense-jepa by seed and component; seed 17 against the first run, '
+              'which shows MPS run-to-run variation',
+    'decided': '2026-12-25, before any seed beyond 17 was fitted; user asked for a five-seed rerun',
+}
+
+
 def reflectance(a):
     """2025 B02, B03, B04, B08 reflectance with the recorded offset; invalid cells NaN."""
     d = Path(a['dir'])
@@ -52,7 +66,7 @@ def reflectance(a):
     return r, valid, int(off)
 
 
-def stage(wp0, out):
+def stage(wp0, out, seeds=None):
     if sha(wp0 / 'split_manifest.json') != WP0_MANIFEST_SHA256 or sha(wp0 / 'weak_labels.npz') != WP0_LABELS_SHA256:
         raise SystemExit('WP0 outputs differ from the frozen manifest')
     m = load(wp0 / 'split_manifest.json')
@@ -90,6 +104,7 @@ def stage(wp0, out):
         'worker_sha256': sha(worker.__file__), 'data_sha256': sha(out / 'data.npz'),
         'wp0': {'dir': str(wp0), 'manifest_sha256': WP0_MANIFEST_SHA256, 'labels_sha256': WP0_LABELS_SHA256},
         'cfg': json.loads(json.dumps(worker.CFG)), 'g1': G1, 'bundle': meta,
+        'seeds': seeds or [], 'seed_rule': SEED_RULE if seeds else None,
         'normalisation': {'fitted_on': 'training-partition valid cells', 'mean': mean.tolist(), 'std': std.tolist(),
                           'reflectance': '(DN + boa_offset) / 10000', 'boa_offsets': sorted(set(offsets.values())),
                           'invalid_fill': 0.0},
@@ -176,18 +191,81 @@ def score(stage_dir, result_dir):
     print('G1 pass', out['g1_pass'])
 
 
+def seeds(stage_dir, result_dirs):
+    protocol = load(stage_dir / 'protocol.json')
+    rule = protocol['seed_rule']
+    rows = []
+    for d in result_dirs:
+        s, r = load(d / 'score.json'), load(d / 'result.json')
+        if r['protocol_sha256'] != sha(stage_dir / 'protocol.json'):
+            raise SystemExit(f'{d} was produced under a different protocol')
+        ap = {f: v['mean_ap'] for f, v in s['ap'].items()}
+        comp = {f: {c['component']: c['ap'] for c in v['components']} for f, v in s['ap'].items()}
+        rows.append({'seed': r['seed'], 'dir': str(d), 'ap': ap, 'component_ap': comp,
+                     'diagnostics': {a: s['g1'][a]['diagnostics'] for a in s['g1']} | {'pixel': s['pixel_diagnostics']},
+                     'dense_viable': s['g1']['dense']['viable'],
+                     'rank_500': {a: v['diagnostics'][-1]['effective_rank'] for a, v in r['arms'].items()}})
+    if sorted(x['seed'] for x in rows) != sorted(rule['seeds']):
+        raise SystemExit('Seed set differs from the rule')
+    # An arm stopped by the frozen collapse rule has no features or AP in that seed: report it, never impute.
+    feats = sorted({f for x in rows for f in x['ap']})
+    have = {f: [x for x in rows if x['ap'].get(f) is not None] for f in feats}
+    summary = {f: {'n_seeds': len(have[f]), 'seeds': [x['seed'] for x in have[f]],
+                   'mean': float(np.mean([x['ap'][f] for x in have[f]])) if have[f] else None,
+                   'sd': float(np.std([x['ap'][f] for x in have[f]], ddof=1)) if len(have[f]) > 1 else None}
+               for f in feats}
+    pairs = {'dense-raw': ('dense', 'raw_contrast'), 'dense-random': ('dense', 'random'), 'dense-pixel': ('dense', 'pixel'),
+             'jepa-pixel': ('jepa', 'pixel'), 'dense-jepa': ('dense', 'jepa'), 'jepa-raw': ('jepa', 'raw_contrast'),
+             'jepa-random': ('jepa', 'random')}
+    paired = {k: {x['seed']: x['ap'][a] - x['ap'][b] for x in rows
+                  if x['ap'].get(a) is not None and x['ap'].get(b) is not None} for k, (a, b) in pairs.items()}
+    margin = [x['ap']['dense'] - max(x['ap']['raw_contrast'], x['ap']['random'])
+              if x['ap'].get('dense') is not None else None for x in rows]
+    wins = sum(x['dense_viable'] for x in rows)
+    comps = sorted(rows[0]['component_ap']['raw_contrast'], key=int)
+    by_comp = {f: {c: float(np.mean([x['component_ap'][f][c] for x in have[f]])) for c in comps}
+               for f in feats if have[f]}
+    stopped = {x['seed']: {a: d for a, d in x['diagnostics'].items() if d != 'pass'} for x in rows}
+    out = {'created_utc': now(), 'source_sha256': sha(__file__), 'rule': rule, 'per_seed': rows,
+           'summary': summary, 'not_passing_by_seed': stopped,
+           'paired': {k: {'by_seed': v, 'n': len(v), 'mean': float(np.mean(list(v.values()))) if v else None,
+                          'positive': int(sum(d > 0 for d in v.values()))} for k, v in paired.items()},
+           'dense_margin_over_better_simple': margin, 'dense_viable_seeds': wins,
+           'component_mean_ap': by_comp,
+           'holds': wins >= 4 and None not in margin and float(np.mean(margin)) > 0}
+    save(stage_dir.parent / 'seed_summary.json', out)
+    for x in sorted(rows, key=lambda x: x['seed']):
+        print(x['seed'], '  '.join(f'{f}:{x["ap"][f]:.4f}' if x['ap'].get(f) is not None else f'{f}:stopped'
+                                   for f in feats), 'dense viable', x['dense_viable'],
+              'rank', {a: round(v, 1) for a, v in x['rank_500'].items()})
+    for f in feats:
+        s = summary[f]
+        print(f'{f:13s} n={s["n_seeds"]} mean {s["mean"]:.4f} sd {s["sd"] if s["sd"] is None else round(s["sd"], 4)}')
+    for k, v in out['paired'].items():
+        print(k, None if v['mean'] is None else round(v['mean'], 4), f'{v["positive"]}/{v["n"]} positive')
+    print('dense margin over better simple probe', np.round(margin, 4), 'viable seeds', wins, 'HOLDS', out['holds'])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('stage')
     s.add_argument('--wp0', type=Path, required=True)
     s.add_argument('--out', type=Path, required=True)
+    s.add_argument('--seeds', type=int, nargs='*', default=None)
+    s = sub.add_parser('seeds')
+    s.add_argument('--stage', type=Path, required=True)
+    s.add_argument('--results', type=Path, nargs='+', required=True)
     s = sub.add_parser('score')
     s.add_argument('--stage', type=Path, required=True)
     s.add_argument('--result', type=Path, required=True)
     args = ap.parse_args()
     if args.cmd == 'stage':
-        stage(args.wp0, args.out)
+        if args.seeds is not None and sorted(args.seeds) != sorted(SEED_RULE['seeds']):
+            raise SystemExit('Seeds differ from SEED_RULE')
+        stage(args.wp0, args.out, args.seeds)
+    elif args.cmd == 'seeds':
+        seeds(args.stage, args.results)
     else:
         score(args.stage, args.result)
 

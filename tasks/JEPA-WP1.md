@@ -102,3 +102,42 @@ nohup nice -n 10 python -B jepa_wp1_worker.py run --data data.npz --protocol pro
 | `score.json` | `31d1e2187d77ee97de545c11969f2c1a75eda05f65259d61e1f48e32040dcfc7` |
 | `jepa_wp1.py` | `e9e7ae50576a26de889a1571b908d4e1b5d519a8496604aa866578a6bd9e89ca` |
 | Encoder checkpoints | `encoder_{pixel,jepa,dense}.pt` in the same directory, covered by its `SHA256SUMS` |
+
+## Five-seed rerun, 25 December 2026
+
+The user asked for a five-seed rerun after the single-seed screen.
+
+**Rule, fixed before any new seed was fitted.** `SEED_RULE` in [jepa_wp1.py](../subgrid/jepa_wp1.py) sets the seeds to 17, 18, 19, 20 and 21. A seed changes the model initialisation (including the random encoder) and the training crop and mask stream. The data, normalisation, diagnostic batch, reference crops, probe and scoring stay fixed. The dense lead **holds** if dense JEPA passes the diagnostics and beats both same-seed simple probes in at least 4 of 5 seeds, and its mean margin over the better simple probe is positive.
+
+**Code change.** The worker gained `--seed`, accepted only when the seed is listed in the protocol. The new worker hash is `014699f2…868234dd`; the configuration is otherwise unchanged. The `seeds` command summarises the runs. Its first version assumed every arm finished, so it crashed. It now reports each arm over the seeds where it completed and never fills in missing ones.
+
+**Runs.** New stage `runs/jepa-wp1-seeds-20261225/stage`: protocol `95f6a7ea…`, with the same `data.npz` (`93e58623…`) as the first run. The seeds ran one after another on the Mac mini in `/Users/server/subgrid.mMEH0EcJ`, taking 147–184 s each, with checksums checked both ways. Summary: `seed_summary.json`, SHA-256 `fbac5d8d311d5c7cf67f1aaad480451b2e2288d24c0a4ecce41ea7547a00b548`.
+
+**Reproducibility.** Seed 17 reproduced the first run exactly: same stream hash, same diagnostics, and a maximum difference of 0.0 in inner-validation probabilities.
+
+### Results
+
+| Seed | Dense JEPA | Masked JEPA | Masked pixels | Random encoder | Raw + contrasts | Dense margin over the better simple probe |
+|---|---:|---:|---:|---:|---:|---:|
+| 17 | 0.0484 | 0.0349 | 0.0329 | 0.0408 | 0.0415 | +0.0070 |
+| 18 | 0.0450 | stopped | 0.0415 | 0.0415 | 0.0415 | +0.0035 |
+| 19 | 0.0491 | stopped | 0.0363 | 0.0460 | 0.0415 | +0.0031 |
+| 20 | 0.0492 | 0.0355 | 0.0364 | 0.0434 | 0.0415 | +0.0058 |
+| 21 | 0.0528 | stopped | 0.0374 | 0.0357 | 0.0415 | +0.0114 |
+| Mean ± SD | **0.0489 ± 0.0028** | 0.0352 (2 seeds) | 0.0369 ± 0.0031 | 0.0415 ± 0.0038 | 0.0415 | +0.0062 |
+
+Values are mean AP over the four inner-validation components. "stopped" means the frozen collapse rule ended the arm at update 250 (effective rank 3.68, 3.72 and 3.92, below 4), so it has no probe result.
+
+- **Rule outcome: the dense lead holds.** Dense JEPA was viable in 5 of 5 seeds. Its paired differences were positive in every seed against raw contrasts (+0.0075 mean), the random encoder (+0.0074) and masked pixels (+0.0120).
+- **Masked JEPA** collapsed in three of five seeds. In the two that completed, it was below both simple probes. The masked pixel arm stayed above the collapse limit, with rank 5.3–7.3, against 10.6–11.6 for dense.
+- **Mean AP by component over seeds:**
+
+  | Component | Dense | Random | Raw | Pixels |
+  |---|---:|---:|---:|---:|
+  | c5 | 0.0522 | 0.0457 | 0.0378 | 0.0417 |
+  | c6 | 0.0188 | 0.0193 | 0.0171 | 0.0191 |
+  | c16 | 0.0413 | 0.0310 | 0.0348 | 0.0395 |
+  | c19 | 0.0833 | 0.0699 | 0.0761 | 0.0474 |
+
+  No arm rises clearly above prevalence (0.0156) in c6 (`dev_08`).
+- **Interpretation.** In this setting the visible-token loss is what keeps the JEPA objective from losing feature dimensions. Without it, the masked objective is unstable at 500 updates. The dense gain over simple probes is consistent in sign but small, about 0.006 AP, against absolute APs of 2–5 times prevalence. These are still weak-label screens on four components; none measures route coverage.

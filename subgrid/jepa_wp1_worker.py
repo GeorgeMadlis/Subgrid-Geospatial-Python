@@ -3,7 +3,7 @@
 Standalone: NumPy and PyTorch only, so the file can be copied to another machine with a staged bundle.
 Local staging and scoring live in subgrid/jepa_wp1.py; see tasks/JEPA-WP1.md.
 
-  python -B jepa_wp1_worker.py run   --data data.npz --protocol protocol.json --out DIR
+  python -B jepa_wp1_worker.py run   --data data.npz --protocol protocol.json --out DIR [--seed N]
   python -B jepa_wp1_worker.py smoke --data data.npz --protocol protocol.json --out DIR   (3 updates per arm)
 
 The bundle holds standardised reflectance and validity for training and inner-validation areas, and weak labels
@@ -550,11 +550,15 @@ def run(args, smoke=False):
     if protocol['cfg'] != json.loads(json.dumps(CFG)):
         raise SystemExit('Configuration differs from the frozen protocol')
     cfg = CFG
+    if args.seed is not None:
+        if args.seed not in protocol.get('seeds', []):
+            raise SystemExit('Seed not listed in the frozen protocol')
+        cfg = dict(CFG, seed=args.seed)
     data = np.load(args.data)
     meta = protocol['bundle']
     pilot = Pilot(data, meta, cfg, out, updates=3 if smoke else None)
     torch = pilot.torch
-    result = {'protocol_sha256': sha_file(args.protocol), 'smoke': smoke, 'device': str(pilot.dev),
+    result = {'protocol_sha256': sha_file(args.protocol), 'smoke': smoke, 'seed': cfg['seed'], 'device': str(pilot.dev),
               'versions': {'python': platform.python_version(), 'torch': torch.__version__, 'numpy': np.__version__,
                            'machine': platform.machine(), 'platform': platform.platform()},
               'stream_sha256': stream_digest(pilot.stream), 'diag_sha256': stream_digest(pilot.diag),
@@ -614,6 +618,7 @@ def main():
     ap.add_argument('--data', required=True)
     ap.add_argument('--protocol', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--seed', type=int, default=None)
     args = ap.parse_args()
     try:
         run(args, smoke=args.cmd == 'smoke')
