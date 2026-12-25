@@ -77,4 +77,51 @@ Spans covered, primary budget and stop rule (five-seed mean, with the range in b
 
 **Reading (interpretation).** On inner validation, adding the dense JEPA features did not help P_v4. The masked-pixel, supervised and simple contrast features each did better than JEPA, and JEPA was level with random features. The numbers are small: 62 short spans, coverage counts of 8–16, and seed ranges as wide as the differences between arms. Inner validation has no long runs, so this does not predict the outer result. As the protocol requires, inner validation decides nothing.
 
-**Next:** unseal the outer maps once, with no changes.
+## Outer (5 areas, 63 spans: 47 long, 16 short; 5 systems)
+
+The user asked for the outer maps to be unsealed after the comparison files were committed (`345f3c5`). Nothing changed between the inner score and the unsealing. `python -m subgrid.jepa_compare score --part outer --unseal` → `score_outer/score_outer.json` (`62f30968…`). The marker `fits/OUTER_UNSEALED` blocks a second unsealing. No shortlist was empty except one, for C1 seed 18. Every arm used 10.8–14.0 km of the 14.6 km allowed.
+
+Spans covered, primary budget 0.557 and stop rule:
+
+| Arm | Mean (SD) | Coverage | Long / short (seed range) | No budget | Unbridged | 0.305 budget | Mean AP |
+|---|---|---|---|---|---|---|---|
+| A0 P_v4 | 27 | 42.9% | 18 / 9 | 30 | 25 | 6 | 0.204 |
+| A1 + dense JEPA | 17.8 (3.1) | 28.3% | 9–13 / 3–10 | 21–27 | 9–20 | 5–16 | 0.235 |
+| C1 + masked pixel | 18.2 (2.9) | 28.9% | 5–13 / 5–11 | 19–26 | 11–19 | 1–11 | 0.225 |
+| C2 + supervised | 19.8 (2.4) | 31.4% | 10–15 / 7–9 | 17–26 | 12–21 | 4–9 | 0.323 |
+| D1 + random | 15.8 (0.8) | 25.1% | 4–9 / 7–12 | 18–23 | 12–15 | 2–7 | 0.220 |
+| D2 + raw/contrast | 22 | 34.9% | 13 / 9 | 25 | 17 | 8 | 0.211 |
+
+**Paired differences (Σ over five seeds).**
+- A1 − A0 = **−46**: seeds −9, −6, −14, −10, −7, a mean of −14.6 points. It stays negative after omitting any one system (−21 to −45).
+- A1 − C1 = **−2**: seeds +2, +3, −7, −5, +5.
+- A1 − C2 = **−10**: seeds +1, +1, −5, −6, −1.
+- A1 − D1 = +10.
+- A1 − D2 = −21.
+
+**Off-power km in the shortlist:** A1 mean 5.9 km against A0 3.3 km. The false-join proxy was 0–1 per map.
+
+**Decision under the frozen criteria.**
+- **Gain over the operational baseline: not met.** A1 covers fewer spans than A0 in every seed and with any system omitted, and it shortlists more km off power lines.
+- **G4: criterion not met, on the coverage part.** The test needed ≥16 net additional detections against each control; A1 reached −2 against C1 and −10 against C2.
+- **Break part:** insufficient evidence; no breaks are verified.
+
+These results are reported without retuning.
+
+**Observations.**
+- Adding any 20 or 128 feature columns lowered span coverage compared with P_v4 alone. Every added-feature arm also lost long-run coverage: A0 covers 18 long-run spans, and the others cover 4–15.
+- Cell AP against the weak labels rose for every added-feature arm: A1 0.235, C2 0.323, A0 0.204. Pixel-level gains did not carry over to routes under the fixed extraction.
+- JEPA did better than random features (+10) and level with masked pixels (−2).
+
+**Possible explanations (hypotheses, not tested).**
+- The added columns may make the probability maps less continuous along corridors, so the fixed 0.4 / 0.6 hysteresis extracts shorter or broken ridges.
+- They may also add off-power ridges that use up the budget. The all-candidate counts (A0 30, others 17–27) point to the first explanation: the loss already occurs before ranking.
+- Testing either would need a new protocol and fresh geography. The outer partition is now spent.
+
+**Limits.**
+- 63 spans in 5 systems.
+- OSM weak labels.
+- A single P_v4 fit seed.
+- One fixed extraction.
+- 500-update encoders.
+- This bounds this recipe of stacking JEPA features into P_v4. It does not show that JEPA representations are useless for power lines.
