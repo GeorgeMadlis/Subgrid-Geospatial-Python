@@ -46,3 +46,49 @@ Ties fail. Report every arm and each paired difference, including T1 against D2-
 ## Verification
 
 On 26 December 2026, `.venv/bin/python -B -m unittest discover -s tests` passed 136 tests on the original Stage 1 and response sources and 151 after review. The added cases cover archive integrity, training-only loading, the A0 filter and the decision rule. No test calculated D2 coverage.
+
+## Implementation, 26 December 2026
+
+Branch `temporal-stage2` from `4e2230e`. Module [temporal_stage2.py](../subgrid/temporal_stage2.py), [tests](../tests/test_temporal_stage2.py). The plan and every open choice were reviewed before the code was written. The user's decisions are below and are recorded in the module's `RULES`. **Not yet frozen. No features, fits or scores exist.** The user is having the code reviewed before `freeze` runs. The protocol hash will be added here in a follow-up commit.
+
+```sh
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
+.venv/bin/python -B -m subgrid.temporal_stage2 freeze   --out runs/temporal-stage2-<date>/stage
+.venv/bin/python -B -m subgrid.temporal_stage2 features --stage runs/temporal-stage2-<date>/stage --out runs/temporal-stage2-<date>/features
+.venv/bin/python -B -u -m subgrid.temporal_stage2 fit   --stage … --features … --out runs/temporal-stage2-<date>/fits
+.venv/bin/python -B -u -m subgrid.temporal_stage2 score --stage … --features … --fits … --out runs/temporal-stage2-<date>/score
+```
+
+- **freeze** refuses uncommitted changes under `subgrid/` or `tests/`. It checks 18 pinned hashes, the WP0, refit, cache, compare, response and budget records, all 29 Stage 1 SCL and band archives (hash only) and 185 and 62 unique eligible spans. It also computes the 15 training systems. The released counts come from the pinned files: training A0 21 / 19 from `train_oof_shortlist_check.txt`, inner A0 15 / 11 and D2 14 / 14 from `score_inner_val.json`. No coverage is computed. `protocol.json` records the hashes of 16 code modules and the library versions.
+- **features** reads the 16 training and 8 inner areas only. It builds the D2-window day (band-valid mask, earliest tie, checked against `register.json` band `best_day`), T1 and T1-cloudy medians, T2's seven extras (valid days over the full series) and both valid-day count rasters. It also produces the four-day rule, registration shares and the class-7 share.
+- **fit** runs 26 jobs over four grouped folds and the final fit (130 fits; about 3.3 h estimated). Normalisation is per arm and per fit, on the fit areas only. The inner registry entries come from the hash-checked registry. Seed-0 A0 and D2 must be bit-identical to `08a7a794`, `dced3ff2`, `482b8a23` and `8d5a1986`. A resume needs the same protocol, features and jobs. Thread variables are recorded per session in `fits.json`.
+- **score** refuses until every expected map exists with its hash. The `SCORED` marker lives in the fits directory, so a second run is refused whatever `--out`. The released maps must reproduce their counts and inner flags and agree with `jepa_stage0.trace` before the marker is written. No count for a new map is printed until everything is saved. If trace and score disagree on a new map, the outputs are saved, the run is marked a technical failure and the gate is withheld. After a crash only the user may remove the marker, with a dated deviation note here. Each span row carries the valid-day counts (full and partly cloudy) at both supports and the midpoint beside its hit flags for every map. The gate uses seed-0 A0, D2, D2-window, T1 and T2 only.
+
+**User decisions on open choices.**
+- Seed-0 A0 and D2 are refitted as checks, and the archived files are scored. Seeds 1–4 use the same value for the sample and model seed. T1-cloudy uses seed 0 only.
+- Normalisation uses finite cells of the whole grid. T2's extras are unstandardised.
+- Only NDVI denominators that are exactly zero are omitted.
+- Infeasible series drop their arms.
+- A D2-window mismatch stops the run.
+- Training systems come from `jepa_compare.systems`.
+- The scoring mask comes from `jepa_stage0.area_inputs`.
+- The reproduction check covers totals and inner per-area flags.
+- Every seed gets the full `score_map`. All 15 seed-0 pairs are reported. Stage 0 diagnostics cover all six seed-0 maps in both partitions.
+- Cell AP takes the same form as jepa-compare.
+- Labels are opened lazily, reading training and inner keys only.
+- A missing T1-cloudy median becomes 0 after standardisation in the common 20 columns. The trimmed border stays NaN.
+- The occlusion test is not built here.
+
+**Verification.** `.venv/bin/python -B -m unittest discover -s tests` passed 181 tests: the 151 earlier ones plus 30 synthetic Stage 2 tests. They cover:
+- summaries with gaps, zero valid days and zero NDVI denominators
+- day ties
+- the trimmed border
+- fold exclusion, including the D2 fold normalisation
+- `identical`
+- the gate's indifference to seeds 1–4 and T1-cloudy
+- refusal to score early or twice
+- trace disagreement handling
+- resume and protocol refusals
+- span day counts
+
+No test read archived series, maps, labels or scores.
