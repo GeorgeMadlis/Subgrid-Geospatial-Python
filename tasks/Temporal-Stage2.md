@@ -49,7 +49,7 @@ On 26 December 2026, `.venv/bin/python -B -m unittest discover -s tests` passed 
 
 ## Implementation, 26 December 2026
 
-Branch `temporal-stage2` from `4e2230e`. Module [temporal_stage2.py](../subgrid/temporal_stage2.py), [tests](../tests/test_temporal_stage2.py). The plan and every open choice were reviewed before the code was written. The user's decisions are below and are recorded in the module's `RULES`. **Not yet frozen. No features, fits or scores exist.** The user is having the code reviewed before `freeze` runs. The protocol hash will be added here in a follow-up commit.
+Branch `temporal-stage2` from `4e2230e`. Module [temporal_stage2.py](../subgrid/temporal_stage2.py), [tests](../tests/test_temporal_stage2.py). The plan and every open choice were reviewed before the code was written. The user's decisions are below and are recorded in the module's `RULES`. **Frozen 26 December 2026. No features, fits or scores exist.** After the review of `e0470cb` and the changes in `9f52f73`, the user approved `freeze` only. `.venv/bin/python -B -m subgrid.temporal_stage2 freeze --out runs/temporal-stage2-20261226/stage` printed `protocol e71c470fe1af75cd16206e1bd3829b55f5a1ef29deb540201ff50a77c27e1289` and `areas 16 8 spans {'train': 185, 'inner_val': 62} training systems 15 jobs 26 fits 130`. Protocol SHA-256: `e71c470fe1af75cd16206e1bd3829b55f5a1ef29deb540201ff50a77c27e1289`, source commit `9f52f73ff5ce164e17f6b1221400a1c3a76e2306`. No file under `subgrid/` or `tests/` changes after the freeze. `features`, `fit` and `score` have not run and need the user's go-ahead.
 
 ```sh
 export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
