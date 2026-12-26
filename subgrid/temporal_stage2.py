@@ -33,7 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
-from subgrid import corridor_data, jepa_compare_worker, jepa_wp0, jepa_wp1, linear_v5, linked_corridors
+from subgrid import (corridor_data, corridor_ml, corridor_ml_v3, jepa_compare_worker, jepa_wp0, jepa_wp1,
+                     linear_v4_data, linear_v5, linked_corridors)
 from subgrid import jepa_compare as jc
 from subgrid import jepa_stage0 as s0
 from subgrid import jepa_wp1_worker as wp1
@@ -87,7 +88,7 @@ PINNED = {
         'cad439e5fc7bf1f0141ce5a16a2f7bc55dabb57b1b4513ad2f0696d75865757c',
 }
 CODE = [sys.modules[__name__], ts1, rr, jc, s0, gate, pv4_refit, v4, linear_v5, linked_corridors, jepa_wp1, wp1,
-        jepa_compare_worker, las, corridor_data, jepa_wp0]
+        jepa_compare_worker, las, corridor_data, jepa_wp0, linear_v4_data, corridor_ml, corridor_ml_v3]
 
 ARMS = {
     'A0': 'P_v4 218 columns only',
@@ -184,7 +185,11 @@ RULES = {
                 '0.305 budget sensitivities',
     'scoring_safety': 'the marker lives in the fits directory, so another --out cannot bypass it; a second score '
                       'is refused. Before the marker, the released maps must reproduce their counts and agree with '
-                      'jepa_stage0.trace. No count for a new map is printed until every output is saved. If trace '
+                      'jepa_stage0.trace span by span (candidate against all, shortlisted against primary_stop, in '
+                      'span order); the output directory is created after these checks and before the marker. The '
+                      'raw score_map results of every map are saved to score_raw.json, whose hash score.json '
+                      'records, before any new map is traced. No count for a new map is printed until every output '
+                      'is saved. If trace '
                       'and score disagree on a new map, everything is saved, the run is marked a technical failure '
                       'and the gate is withheld. After a crash only the user may remove the marker, with a dated '
                       'deviation note',
@@ -794,8 +799,16 @@ def totals(per_area):
             int(sum(sum(v['primary_stop']) for v in per_area.values())))
 
 
-def trace_agrees(summary, per_area):
-    return (summary['candidate'], summary['shortlisted']) == totals(per_area)
+def trace_agrees(rows, per_area, meta):
+    """Span by span in span order: trace candidate against score all, shortlisted against primary_stop."""
+    if [(r['area'], r['pair']) for r in rows] != [(s['area'], s['pair']) for s in meta]:
+        return False
+    order = list(dict.fromkeys(s['area'] for s in meta))
+    for key, stage in (('all', 'candidate'), ('primary_stop', 'shortlisted')):
+        scored = [bool(x) for a in order for x in per_area[a][key]]
+        if scored != [bool(r[stage]) for r in rows]:
+            return False
+    return True
 
 
 def gate_decision(tables, feasible, disagreements):
@@ -896,7 +909,8 @@ RELEASED_MAPS = (('A0_s0', 'train'), ('A0_s0', 'inner_val'), ('D2_s0', 'inner_va
 
 
 def run_score(scorer, labels, feasible, marker, marker_text, out, provenance):
-    """Released maps first, then the marker, then every new map. Saves everything before printing any new count."""
+    """Released maps first, then the output directory and the marker, then every new map, whose raw scores are
+    saved before any new map is traced. Saves everything before printing any new count."""
     per_map = {p: {} for p in PARTS}
     stage0 = {p: {} for p in PARTS}
     trace_rows = []
@@ -906,9 +920,11 @@ def run_score(scorer, labels, feasible, marker, marker_text, out, provenance):
     check_released(first, per_map['inner_val'], scorer.released_flags())
     for label, p in RELEASED_MAPS:
         summary, rows = scorer.trace(label, p)
-        require(trace_agrees(summary, per_map[p][label]), f'Trace and score disagree on released map {label} {p}')
+        require(trace_agrees(rows, per_map[p][label], scorer.meta[p]),
+                f'Trace and score disagree on released map {label} {p}')
         stage0[p][label] = summary
         trace_rows += rows
+    out.mkdir(parents=True)
     marker.write_text(marker_text)
     print('released counts reproduced and traced', first, flush=True)
 
@@ -916,6 +932,9 @@ def run_score(scorer, labels, feasible, marker, marker_text, out, provenance):
         if label not in per_map[p]:
             per_map[p][label] = scorer.flags(label, p)
             print('scored', p, label, flush=True)              # no counts until every output is saved
+    save(out / 'score_raw.json', {'note': 'raw jepa_compare.score_map output per partition, map and area, saved '
+                                          'before any new map is traced', 'per_map': per_map})
+    raw_sha = sha(out / 'score_raw.json')
     disagreements = []
     for p in PARTS:
         for arm in MAIN_ARMS:
@@ -924,7 +943,7 @@ def run_score(scorer, labels, feasible, marker, marker_text, out, provenance):
                 summary, rows = scorer.trace(label, p)
                 stage0[p][label] = summary
                 trace_rows += rows
-                if not trace_agrees(summary, per_map[p][label]):
+                if not trace_agrees(rows, per_map[p][label], scorer.meta[p]):
                     disagreements.append({'partition': p, 'map': label})
 
     summary, span_rows, tables_all = {}, [], {}
@@ -957,13 +976,13 @@ def run_score(scorer, labels, feasible, marker, marker_text, out, provenance):
                       'cell_ap': {label: scorer.cell_ap(label, p) for label in seed0},
                       'seed_spread': spread, 'seed_spread_paired': spread_pairs, 'stage0': stage0[p]}
     decision = gate_decision(tables_all, feasible, disagreements)
-    out.mkdir(parents=True)
     write_csv(out / 'spans.csv', span_rows)
     write_csv(out / 'trace_spans.csv', trace_rows)
     save(out / 'score.json', {**provenance, 'inputs_sha256': scorer.digests,
                               'released_reproduced': {p: {k: list(v) for k, v in d.items()} for p, d in first.items()},
                               'gate': decision, 'partitions': summary,
-                              'outputs_sha256': {f: sha(out / f) for f in ('spans.csv', 'trace_spans.csv')}})
+                              'outputs_sha256': {'score_raw.json': raw_sha,
+                                                 **{f: sha(out / f) for f in ('spans.csv', 'trace_spans.csv')}}})
     print('saved', out)
     if disagreements:
         raise SystemExit(f'Technical failure: trace and score disagree on {disagreements}. Outputs saved; gate '

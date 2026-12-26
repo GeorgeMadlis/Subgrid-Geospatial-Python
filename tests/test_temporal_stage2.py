@@ -194,27 +194,41 @@ class RefusalTests(unittest.TestCase):
         self.rec['maps_sha256'][f] = t2.sha(self.fits / f)
 
     def test_refuses_until_every_map_exists_and_matches(self):
-        with self.assertRaisesRegex(SystemExit, 'another|not made'):
-            t2.check_maps(self.jobs, self.fits, {**self.rec, 'protocol_sha256': 'q'}, 'p')
-        with self.assertRaisesRegex(SystemExit, 'incomplete'):
-            t2.check_maps(self.jobs, self.fits, {**self.rec, 'complete': False}, 'p')
-        with self.assertRaisesRegex(SystemExit, 'No recorded hash'):
-            t2.check_maps(self.jobs, self.fits, self.rec, 'p')
-        self.write('T1_s0_train.npz')
-        self.write('T1_s0_inner_val.npz')
-        (self.fits / 'T1_s0_inner_val.npz').unlink()
-        with self.assertRaisesRegex(SystemExit, 'Missing map'):
-            t2.check_maps(self.jobs, self.fits, self.rec, 'p')
-        (self.fits / 'T1_s0_inner_val.npz').write_bytes(b'changed')
-        with self.assertRaisesRegex(SystemExit, 'Map changed'):
-            t2.check_maps(self.jobs, self.fits, self.rec, 'p')
-        self.write('T1_s0_inner_val.npz', b'changed')
-        reused = {path: t2.PINNED[path] for path in t2.PINNED}
-        with patch.object(t2, 'sha', side_effect=lambda p: reused.get(str(Path(p).relative_to(t2.ROOT)), None)
-                          if str(p).startswith(str(t2.ROOT)) else t2.corridor_data.sha(p)):
+        # The reused seed-0 A0 maps are temporary files under a temporary ROOT: no runs/ directory is read.
+        root = Path(self.tmp.name) / 'root'
+        pinned = {}
+        for arm, part in (('A0', 'train'), ('A0', 'inner_val')):
+            rel = t2.REUSED[arm, part]
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(f'archived {arm} {part}'.encode())
+            pinned[rel] = t2.sha(root / rel)
+        with patch.object(t2, 'ROOT', root), patch.object(t2, 'PINNED', pinned):
+            with self.assertRaisesRegex(SystemExit, 'another|not made'):
+                t2.check_maps(self.jobs, self.fits, {**self.rec, 'protocol_sha256': 'q'}, 'p')
+            with self.assertRaisesRegex(SystemExit, 'incomplete'):
+                t2.check_maps(self.jobs, self.fits, {**self.rec, 'complete': False}, 'p')
+            with self.assertRaisesRegex(SystemExit, 'No recorded hash for T1_s0 train'):
+                t2.check_maps(self.jobs, self.fits, self.rec, 'p')
+            self.write('T1_s0_train.npz')
+            self.write('T1_s0_inner_val.npz')
+            (self.fits / 'T1_s0_inner_val.npz').unlink()
+            with self.assertRaisesRegex(SystemExit, 'Missing map T1_s0 inner_val'):
+                t2.check_maps(self.jobs, self.fits, self.rec, 'p')
+            (self.fits / 'T1_s0_inner_val.npz').write_bytes(b'changed')
+            with self.assertRaisesRegex(SystemExit, 'Map changed: T1_s0 inner_val'):
+                t2.check_maps(self.jobs, self.fits, self.rec, 'p')
+            self.write('T1_s0_inner_val.npz', b'changed')
             maps = t2.check_maps(self.jobs, self.fits, self.rec, 'p')
-        self.assertEqual(maps['A0_s0', 'train'][0], t2.ROOT / t2.REUSED['A0', 'train'])
-        self.assertEqual(maps['T1_s0', 'inner_val'][0], self.fits / 'T1_s0_inner_val.npz')
+            self.assertEqual(maps['A0_s0', 'train'], (root / t2.REUSED['A0', 'train'],
+                                                      pinned[t2.REUSED['A0', 'train']]))
+            self.assertEqual(maps['T1_s0', 'inner_val'][0], self.fits / 'T1_s0_inner_val.npz')
+            rel = t2.REUSED['A0', 'inner_val']
+            (root / rel).write_bytes(b'changed archive')
+            with self.assertRaisesRegex(SystemExit, 'Map changed: A0_s0 inner_val'):
+                t2.check_maps(self.jobs, self.fits, self.rec, 'p')
+            (root / rel).unlink()
+            with self.assertRaisesRegex(SystemExit, 'Missing map A0_s0 inner_val'):
+                t2.check_maps(self.jobs, self.fits, self.rec, 'p')
 
     def test_score_refuses_before_fits_are_complete(self):
         stage, feat, out = (self.fits / n for n in ('stage', 'feat', 'out'))
@@ -368,9 +382,10 @@ class GateTests(unittest.TestCase):
 
 
 class FakeScorer:
-    """Synthetic stand-in for Scorer: one area per partition, fixed counts, optional trace disagreements."""
+    """Synthetic stand-in for Scorer: one area per partition, fixed counts, optional trace disagreements.
+    bad: the trace shortlists one span fewer. swapped: the trace swaps one hit and one miss, so totals agree."""
 
-    def __init__(self, bad=()):
+    def __init__(self, bad=(), swapped=()):
         self.parts = {'train': ['ta'], 'inner_val': ['ia']}
         n = {'train': 25, 'inner_val': 20}
         self.meta = {p: [{'area': self.parts[p][0], 'way': 1, 'pair': str(i), 'stratum': 'short', 'component': 1,
@@ -378,6 +393,7 @@ class FakeScorer:
         self.days = {p: [{'valid_days_full_a': 5, 'valid_days_partly_cloudy_a': 1}] * n[p] for p in t2.PARTS}
         self.digests = {}
         self.bad = set(bad)
+        self.swapped = set(swapped)
         self.hits = {('A0_s0', 'train'): (21, 19), ('A0_s0', 'inner_val'): (15, 11), ('D2_s0', 'inner_val'): (14, 14)}
 
     def counts(self, label, p):
@@ -398,7 +414,13 @@ class FakeScorer:
         a, s = self.counts(label, p)
         if (label, p) in self.bad:
             s -= 1
-        return {'candidate': a, 'shortlisted': s}, [{'partition': p, 'map': label}]
+        cand = [i < a for i in range(len(self.meta[p]))]
+        short = [i < s for i in range(len(self.meta[p]))]
+        if (label, p) in self.swapped:
+            short[s - 1], short[s] = short[s], short[s - 1]      # same total, different spans
+        rows = [{'partition': p, 'map': label, **mt, 'candidate': int(c), 'shortlisted': int(h)}
+                for mt, c, h in zip(self.meta[p], cand, short)]
+        return {'candidate': sum(cand), 'shortlisted': sum(short)}, rows
 
     def cell_ap(self, label, p):
         return {'mean': None, 'by_component': []}
@@ -460,6 +482,94 @@ class RunScoreTests(unittest.TestCase):
         e, _ = self.run_score(scorer)
         self.assertIn('not reproduced', str(e))
         self.assertFalse(self.marker.exists() or self.out.exists())
+
+    def test_swapped_flags_with_equal_totals_are_a_disagreement(self):
+        # Released map: the run stops before the output directory and the marker.
+        e, _ = self.run_score(FakeScorer(swapped=[('D2_s0', 'inner_val')]))
+        self.assertIn('released map', str(e))
+        self.assertFalse(self.marker.exists() or self.out.exists())
+        # New map: outputs saved, technical failure, gate withheld.
+        e, printed = self.run_score(FakeScorer(swapped=[('T2_s0', 'train')]))
+        self.assertIn('Technical failure', str(e))
+        rec = json.loads((self.out / 'score.json').read_text())
+        self.assertEqual(rec['gate']['disagreements'], [{'partition': 'train', 'map': 'T2_s0'}])
+        self.assertIsNone(rec['gate']['advancing_arms'])
+        self.assertNotIn('gate', printed)
+
+    def test_crash_after_scoring_leaves_raw_scores_and_marker_and_prints_no_new_counts(self):
+        class Crash(FakeScorer):
+            def cell_ap(self, label, p):
+                raise RuntimeError('cell AP failed')
+
+        class TraceCrash(FakeScorer):                 # the first new map traced: raw scores must already exist
+            def trace(self, label, p):
+                if (label, p) not in t2.RELEASED_MAPS:
+                    raise RuntimeError('trace failed')
+                return super().trace(label, p)
+        for scorer, message in ((Crash(), 'cell AP failed'), (TraceCrash(), 'trace failed')):
+            with self.subTest(message):
+                for f in (self.marker, *(self.out.glob('*') if self.out.exists() else ())):
+                    f.unlink(missing_ok=True)
+                if self.out.exists():
+                    self.out.rmdir()
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), self.assertRaisesRegex(RuntimeError, message):
+                    t2.run_score(scorer, self.labels, self.feasible, self.marker, 'm', self.out, {})
+                self.assertTrue(self.marker.is_file())
+                self.assertFalse((self.out / 'score.json').exists())
+                raw = json.loads((self.out / 'score_raw.json').read_text())['per_map']
+                self.assertEqual(sorted((label, p) for p, d in raw.items() for label in d), sorted(self.labels))
+                self.assertEqual(sum(raw['train']['T1_s0']['ta']['all']), 10)
+                lines = buf.getvalue().splitlines()
+                self.assertTrue(lines[0].startswith('released counts reproduced'))
+                self.assertEqual(sorted(lines[1:]), sorted(f'scored {p} {l}' for l, p in self.labels
+                                                           if (l, p) not in t2.RELEASED_MAPS))
+
+    def test_score_json_records_the_raw_hash(self):
+        self.run_score(FakeScorer())
+        rec = json.loads((self.out / 'score.json').read_text())
+        self.assertEqual(rec['outputs_sha256']['score_raw.json'], t2.sha(self.out / 'score_raw.json'))
+
+
+class TraceAgreementTests(unittest.TestCase):
+    def test_compares_span_by_span_not_totals(self):
+        meta = [{'area': 'a', 'pair': '1-2'}, {'area': 'a', 'pair': '2-3'}, {'area': 'b', 'pair': '4-5'}]
+        per = {'a': {'all': [True, False], 'primary_stop': [True, False]},
+               'b': {'all': [True], 'primary_stop': [False]}}
+
+        def rows(cand, short):
+            return [{**m, 'candidate': c, 'shortlisted': s} for m, c, s in zip(meta, cand, short)]
+        self.assertTrue(t2.trace_agrees(rows([1, 0, 1], [1, 0, 0]), per, meta))
+        self.assertFalse(t2.trace_agrees(rows([0, 1, 1], [1, 0, 0]), per, meta))     # candidates swapped
+        self.assertFalse(t2.trace_agrees(rows([1, 0, 1], [0, 1, 0]), per, meta))     # shortlist swapped
+        self.assertFalse(t2.trace_agrees(rows([1, 0, 1], [0, 0, 1]), per, meta))     # across areas
+        self.assertFalse(t2.trace_agrees(rows([1, 1, 0], [1, 0, 0])[::-1], per, meta))   # span order changed
+
+
+class CodeHashTests(unittest.TestCase):
+    def test_every_imported_subgrid_module_is_hashed(self):
+        """Every subgrid module reachable from temporal_stage2 through any import, including imports inside
+        functions, is in CODE."""
+        import ast
+
+        def imported(path):
+            found = set()
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.ImportFrom) and node.module == 'subgrid':
+                    found |= {a.name for a in node.names}
+                elif isinstance(node, ast.ImportFrom) and (node.module or '').startswith('subgrid.'):
+                    found.add(node.module.split('.')[1])
+                elif isinstance(node, ast.Import):
+                    found |= {a.name.split('.')[1] for a in node.names if a.name.startswith('subgrid.')}
+            return found
+        src = t2.ROOT / 'subgrid'
+        seen, todo = set(), ['temporal_stage2']
+        while todo:
+            mod = todo.pop()
+            if mod not in seen:
+                seen.add(mod)
+                todo += sorted(imported(src / f'{mod}.py'))
+        self.assertEqual(sorted(t2.code_hashes()), sorted(f'subgrid/{m}.py' for m in seen))
 
 
 class SecondScoreTests(unittest.TestCase):
