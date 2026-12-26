@@ -125,3 +125,21 @@ Exit 0. `result.json` `22cfe8d4bf26c05a4ed9d10ff776fe639f53dcb34f476a1f82476895f
 - No NDVI denominator was exactly zero. 709 valid cell-days had |NDVI| > 1, in `dev_04` (4), `dev_09` (56), `dev_21` (45), `dev_08` (37), `dev_10` (524) and Pärnu (43). The rules keep them.
 
 `fit` and `score` have not run and need the user's go-ahead.
+
+## Fit run, 26 December 2026
+
+The user approved `fit` only, under protocol `e71c470f…`. Before the run the protocol file's SHA-256 matched `e71c470fe1af75cd16206e1bd3829b55f5a1ef29deb540201ff50a77c27e1289`, `features/result.json` was `22cfe8d4…`, `git status` was clean and nothing under `subgrid/` or `tests/` differed from `9f52f73`. Command, at `6f51b88`, 16:46:41–20:23:03 UTC (12,982 s, 3 h 36 min; the estimate was about 3.3 h):
+
+```sh
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
+.venv/bin/python -B -u -m subgrid.temporal_stage2 fit --stage runs/temporal-stage2-20261226/stage --features runs/temporal-stage2-20261226/features --out runs/temporal-stage2-20261226/fits
+```
+
+Exit 0 in one session, with both thread variables recorded as 4. `fits.json` `311cc93bf71d407ed7ac5a0891b4679988e0a4a821686ecd6d40c37c4a8d708f`, `complete: true`. It contains 26 jobs and 130 units. All 130 unit files and the 48 merged maps match their recorded hashes.
+
+- **Reproduction.** All ten seed-0 A0 and D2 refits were bit-identical to the archived maps: four folds each against `08a7a794…` and `dced3ff2…`, and the final fit against `482b8a23…` and `8d5a1986…`. The archived files are the ones scored.
+- **Samples per fit.** `fold_0` 154,548, `fold_1` 167,885, `fold_2` 168,202, `fold_3` 166,524 and `final` 219,053. These are identical across arms and seeds within each fit, as `jepa_compare.sample_points` fixes them.
+- **Columns.** A0 218; D2, D2-window, T1 and T1-cloudy 238; T2 245.
+- **Observation.** Every fit stopped at `n_iter` 200, the `max_iter` of `linear_v4.hgb`. The default early stopping never ended a fit before the cap.
+
+`score` has not run and needs the user's go-ahead.
