@@ -96,3 +96,32 @@ export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
 **Correction, 26 December 2026.** The statement first recorded here, that no test read archived series, maps, labels or scores, was inaccurate. `test_refuses_until_every_map_exists_and_matches` checked that the archived A0 maps existed under `runs/`, so it failed without them. It now uses temporary files under a temporary root. The Stage 2 tests read no file under `runs/`. They use synthetic arrays and temporary files, and they read the repository's `subgrid` source to compute and check the code hashes.
 
 **Review changes, 26 December 2026.** The review of `e0470cb` found no leakage or logic errors and accepted deviations 1–5. Four changes followed: `score_raw.json` before any new trace, span-by-span trace agreement, three missing code modules (`linear_v4_data`, `corridor_ml`, `corridor_ml_v3`) and the portable refusal test. `.venv/bin/python -B -m unittest discover -s tests` passed 186 tests (35 for Stage 2). It passed both in this checkout and in a fresh clone in a temporary directory without `runs/`.
+
+## Features run, 26 December 2026
+
+The user approved `features` only, under protocol `e71c470fe1af75cd16206e1bd3829b55f5a1ef29deb540201ff50a77c27e1289`. Before the run the protocol file's SHA-256 matched, `git status` was clean and nothing under `subgrid/` or `tests/` differed from `9f52f73`. Command, at `85898ef`, 16:27:18–16:31:04 UTC (226 s):
+
+```sh
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
+.venv/bin/python -B -u -m subgrid.temporal_stage2 features --stage runs/temporal-stage2-20261226/stage --out runs/temporal-stage2-20261226/features
+```
+
+Exit 0. `result.json` `22cfe8d4bf26c05a4ed9d10ff776fe639f53dcb34f476a1f82476895fdc3a160`. Its recorded file hashes match the files: `window.npz` `80801e2a…`, `median.npz` `44f45688…`, `cloudy.npz` `742d763a…`, `extras.npz` `47e0d467…`, `counts.npz` `12f78105…`. All six arms are feasible.
+
+**Comparison with [Stage 1](Temporal-Stage1.md).** No discrepancy was found.
+
+| Quantity | Stage 1 | This run |
+|---|---|---|
+| Median valid days per cell, full series | 15–24 training, 17–31 inner | 15–24, 17–31 |
+| Partly cloudy subset | 4–9 training, 6–12 inner; lowest 4 in `dev_21` and `dev_24` | 4–9, 6–12; lowest 4 in `dev_21` and `dev_24` only |
+| Training area-days by band-valid share (≥ 90% / 20–90% / < 20%) | 188 / 204 / 567 | 188 / 204 / 567 |
+| Four-day rule | Met for both series | Met for both (lowest medians 15 and 4) |
+
+**Observations.**
+- The D2-window day was 100% band-valid in every area except Pärnu (0.999981). It was never the archived reference day. In 13 areas the reference is from 8 or 10 September 2025. It is outside the window and not among the archived items, so it could not be selected.
+- No cell lacked a valid day. Two cells in `dev_04` lacked a partly cloudy valid day. The lowest per-cell full-series counts were 1 in Pärnu and 2 in `dev_05`.
+- No partly cloudy day was ≥ 90% valid. Training partly cloudy area-days were 169 at 20–90% and 115 below 20%.
+- Class 7 made up 1.8–16.0% of valid cell-days in the full series (Pärnu highest) and 4.4–30.4% in the partly cloudy subset.
+- No NDVI denominator was exactly zero. 709 valid cell-days had |NDVI| > 1, in `dev_04` (4), `dev_09` (56), `dev_21` (45), `dev_08` (37), `dev_10` (524) and Pärnu (43). The rules keep them.
+
+`fit` and `score` have not run and need the user's go-ahead.
