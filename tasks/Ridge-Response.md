@@ -8,8 +8,8 @@ The first of the [checks under a separate protocol](../../Second-Brain-Subgrid-G
 
 **What this cannot answer.** Dense JEPA (A1) has no grouped training maps. Its encoders would need refitting inside each fold on the Mac mini. This step tests the added-feature mechanism with D2 only, which needs no encoder.
 
-- **Module:** [ridge_response.py](../subgrid/ridge_response.py). **Tests:** [test_ridge_response.py](../tests/test_ridge_response.py), four synthetic cases.
-- **Inputs.** WP0 manifest `e71acba2…` and labels. A0 grouped training out-of-fold maps `08a7a794…` and the refit's fold assignment. The 2025 `s2.tif` and `SCL.tif` and P_v4 feature caches of the 16 training areas only.
+- **Module.** [ridge_response.py](../subgrid/ridge_response.py), as run at `2156395`. [Tests](../tests/test_ridge_response.py) covered four synthetic cases before review.
+- **Inputs used.** WP0 manifest `e71acba2…`, grouped training A0 maps `08a7a794…` and the refit's fold assignment. Only the 16 training areas supplied 2025 reflectances, P_v4 features, targets and maps for the fit and measurements. See the loader correction below.
 
 ## Protocol, fixed before measurement
 
@@ -35,7 +35,7 @@ Strata: all spans; component 1; all spans without component 1; each other compon
 
 **Reading, declared before measurement.** The study is descriptive. The calibration pattern would be D2 − A0 below zero for peak, with percentile, percentile contrast and percentile AUC stable or higher. It counts only if it also holds without component 1. No threshold, filter or linker is chosen or changed.
 
-**Not computed.** No ridge extraction, path linking or span coverage. The [proposed stage 2 gate](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Temporal_JEPA_Cloud_Series_Design.md#stage-2-simple-temporal-features-in-p_v4) is defined against D2's training-fold coverage. Those counts stay unseen until the user approves the gate. Stage 2 can then reuse these D2 maps if its frozen settings match.
+**Not computed.** No ridge extraction, path linking or span coverage. The [Stage 2 gate](Temporal-Stage2.md) depends on D2's training-fold coverage. Keep that count unseen until the authorised comparison. Reuse these maps only if the settings and hashes match.
 
 ## Runs
 
@@ -81,6 +81,10 @@ Span by span, D2's peak fell at 91 of 185 spans and its percentile at 96. Only f
 
 **Limits.** OSM weak references; 185 spans in four components, 151 of them in one. Backgrounds 300 m away can still contain unmapped lines, tracks or field edges. The 40 m maximum takes the largest of about 50 cells, which favours the span positions slightly over a single-cell comparison, equally for both maps. No coverage was computed.
 
-## Next step for this track
+## Review and next step, 26 December 2026
 
-To answer the question for dense JEPA itself, A1 needs encoders fitted inside each grouped fold: 20 encoders for five seeds, plus the cross-fitted supervised control if G4 matters. Time a smoke run on the Mac mini before deciding. Without that, the next local checks use A0 alone, whose training coverage is already known: significance filtering (priority 2), then connections once independent breaks exist.
+**Correction.** In the original fit, `pv4_refit.items()` loaded feature and label caches for all 29 areas before the fit selected only the training indices. The code also hashed the shared WP0 label archive. The original statement about reading training files only was too strong. No inner or outer rows entered sampling, normalisation or fitting. The [revised loader](../subgrid/ridge_response.py) at `6088cd1` checks the pinned refit and reads only the training caches. The shared metadata still describe all partitions.
+
+Using the revised loader, all 16 cache hashes, four fold memberships, sample counts and normalisation means and standard deviations matched the archived records. A read-only check of the two CSV files confirmed paired keys, counts, means and both AUCs in every stratum. The original fit and maps remain unchanged. No model was refitted for this review.
+
+The [A0 filter check](Ridge-Filter.md) follows this diagnostic. Testing A1 directly still requires 20 fold-specific encoders for five seeds. Time a short run on the Mac mini before committing to that work. Independent breaks and matched continuations remain necessary for testing changes to connections.
