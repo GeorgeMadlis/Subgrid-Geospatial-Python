@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -10,6 +12,35 @@ def rec(i, dt, tile, gen='2025-01-01', status='ok', platform='S2A'):
 
 
 class Stage1Tests(unittest.TestCase):
+    def test_partial_checkpoint_cannot_pass_as_a_complete_cohort(self):
+        manifest = {'wp0_manifest_sha256': t1.WP0_MANIFEST_SHA256, 'areas': {'a': {}}}
+        wp = {'partition_of_area': {'a': 'train', 'b': 'inner_val'}}
+        with patch.object(t1, 'development_grids', return_value=(wp, {})), \
+                patch.object(t1, 'load', return_value=manifest), self.assertRaisesRegex(SystemExit, 'Incomplete'):
+            t1.checked_masks(Path('masks'))
+
+    def test_mixed_or_failed_band_archive_stops_before_reading_windows(self):
+        masks = {'areas': {'a': {}}}
+        b = {'areas': {'a': {'failed': {'x': 'missing'}}}, 'rules': t1.RULES['bands'], 'masks_manifest_sha256': 'x'}
+        with patch.object(t1, 'load', return_value=b), patch.object(t1, 'sha', return_value='y'):
+            with self.assertRaisesRegex(SystemExit, 'different masks'):
+                t1.checked_bands(Path('masks'), Path('bands'), masks)
+            b['masks_manifest_sha256'] = 'y'
+            with self.assertRaisesRegex(SystemExit, 'Incomplete or changed'):
+                t1.checked_bands(Path('masks'), Path('bands'), masks)
+
+    def test_source_index_beyond_255_survives_composition(self):
+        items = [rec(str(i), '2025-06-01', 'T1') for i in range(284)]
+        stack = np.full((len(items), 1, 2), 0, np.uint8)
+        stack[-1, 0, 0] = 4
+        _, _, source = t1.compose_days(stack, items)
+        np.testing.assert_array_equal(source[0, 0], [283, t1.NONE])
+
+    def test_unknown_baseline_cannot_silently_change_reflectance(self):
+        items = [dict(rec('a', '2025-05-01', 'T1'), processing_baseline=None)]
+        with self.assertRaisesRegex(ValueError, 'baseline'):
+            t1.day_series(np.array([[[4]]]), items, np.ones((1, 4, 1, 1)), [0], t1.RULES['windows']['primary'])
+
     def test_deduplicate_keeps_latest_generation(self):
         rs = [rec('a1', '2025-06-01T09:40:00Z', 'T1', '2025-06-01'),
               rec('a2', '2025-06-01T09:40:00Z', 'T1', '2025-07-01'),

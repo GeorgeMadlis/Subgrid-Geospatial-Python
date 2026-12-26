@@ -1,4 +1,7 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 from shapely.geometry import LineString
@@ -10,6 +13,23 @@ T = [10.0, 0.0, 0.0, 0.0, -10.0, 1000.0]          # 10 m cells, origin (0, 1000)
 
 
 class ResponseTests(unittest.TestCase):
+    def test_only_requested_caches_are_opened_and_hashed(self):
+        with TemporaryDirectory() as tmp, patch.object(rr.v4, 'CACHE', Path(tmp)):
+            path = Path(tmp) / 'train.npz'
+            cube = np.ones((1, 2, 1))
+            np.savez(path, valid=np.ones((1, 2), bool), yP=np.array([[0, 1]]),
+                     n3=['a'], n4=['b'], X3=cube, X4=2*cube)
+            refit = {'cache_sha256': {'train': rr.sha(path), 'outer': 'no such file'}}
+            item, = rr.training_items(['train'], refit)
+            np.testing.assert_array_equal(item['X'], [[[1, 2], [1, 2]]])
+            refit['cache_sha256']['train'] = 'changed'
+            with self.assertRaisesRegex(SystemExit, 'cache differs'):
+                rr.training_items(['train'], refit)
+
+    def test_missing_position_cannot_be_ranked_as_a_maximum(self):
+        with self.assertRaises(ValueError):
+            rr.pct_of([0.3, np.nan, 0.2], np.array([0.1, 0.2, 0.3]))
+
     def test_percentile_map_ignores_nan(self):
         p = np.array([[0.1, 0.2], [np.nan, 0.4]])
         pm, s = rr.percentile_map(p)

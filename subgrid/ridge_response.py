@@ -9,9 +9,8 @@ Commands (run from the repository root, each into a new directory)
   measure --fit DIR --out DIR   peak, within-map percentile, centre-to-flank contrast and matched background
                                 discrimination at the 185 eligible training spans, for A0 and D2
 
-Only the 16 WP0 training areas are read. No inner-validation or outer map, label or score is opened. No ridge is
-extracted, no path is linked and no span coverage is computed: the stage 2 gate is defined against D2's training
-coverage and stays unseen until the user approves it.
+Only the 16 WP0 training areas supply imagery, feature caches, labels and predictions. The shared manifests
+describe all partitions. No ridge extraction, linking or coverage computation belongs to this check.
 """
 from __future__ import annotations
 
@@ -25,16 +24,16 @@ from shapely.geometry import LineString
 from sklearn.metrics import roc_auc_score
 
 from subgrid import jepa_compare as jc
-from subgrid import jepa_wp1_worker as wp1
 from subgrid import pv4_refit
 from subgrid import linear_v4 as v4
 from subgrid.corridor_data import commit, load, now, save, sha
-from subgrid.jepa_wp0 import areas
-from subgrid.jepa_wp1 import WP0_LABELS_SHA256, WP0_MANIFEST_SHA256, reflectance
+from subgrid.jepa_wp0 import REGISTRY
+from subgrid.jepa_wp1 import WP0_MANIFEST_SHA256, reflectance
 
 ROOT = Path(__file__).resolve().parent.parent
 WP0 = ROOT / 'runs' / 'jepa-wp0-20261225'
 REFIT = ROOT / 'runs' / 'pv4-refit-20261225' / 'refit'
+REFIT_SHA256 = 'a47633395ae57b7ef93236b45e0698e13cd272450c8d480beb1b9223273003f9'
 
 RULES = {
     'partition': 'WP0 training areas only (16), grouped folds from runs/pv4-refit-20261225/refit/refit.json',
@@ -63,12 +62,38 @@ RULES = {
 
 
 def check_inputs():
-    if sha(WP0 / 'split_manifest.json') != WP0_MANIFEST_SHA256 or sha(WP0 / 'weak_labels.npz') != WP0_LABELS_SHA256:
-        raise SystemExit('WP0 outputs differ from the frozen manifest')
+    if sha(WP0 / 'split_manifest.json') != WP0_MANIFEST_SHA256 or sha(REFIT / 'refit.json') != REFIT_SHA256:
+        raise SystemExit('WP0 or the grouped refit record changed')
+    m = load(WP0 / 'split_manifest.json')
     refit = load(REFIT / 'refit.json')
+    if sha(REGISTRY) != m['registry_sha256'] or refit['wp0_manifest_sha256'] != WP0_MANIFEST_SHA256:
+        raise SystemExit('Area registry or refit differs from WP0')
     if sha(REFIT / 'P_v4_train_oof.npz') != refit['files_sha256']['P_v4_train_oof.npz']:
         raise SystemExit('A0 training out-of-fold maps changed')
-    return load(WP0 / 'split_manifest.json'), refit
+    train = sorted(a for a, p in m['partition_of_area'].items() if p == 'train')
+    if sorted(refit['train_oof_fold']) != train:
+        raise SystemExit('Fold assignment does not cover the training areas')
+    by_id = {a['aoi_id']: a for a in load(REGISTRY)['aois'] if a['aoi_id'] in train}
+    for aid in train:
+        d = Path(by_id[aid]['dir'])
+        for n, h in m['areas'][aid]['inputs_sha256'].items():
+            if sha(d / n) != h:
+                raise SystemExit(f'Input changed since WP0: {aid}/{n}')
+    return m, refit, train, by_id
+
+
+def training_items(train, refit):
+    """Read just the P_v4 arrays needed by the fit, in the refit's sorted training order."""
+    items = []
+    for aid in train:
+        path = v4.CACHE / f'{aid}.npz'
+        if sha(path) != refit['cache_sha256'][aid]:
+            raise SystemExit(f'P_v4 feature cache differs from refit: {aid}')
+        with np.load(path) as z:
+            valid = z['valid']
+            items.append(dict(aid=aid, valid=valid, shape=valid.shape, yP=z['yP'], n3=z['n3'], n4=z['n4'],
+                              X=np.concatenate([z['X3'], z['X4']], axis=-1)))
+    return items
 
 
 # ---------- fit ----------
@@ -83,19 +108,9 @@ def fold_bundle(by_id, train_areas, fit_areas):
 
 
 def fit(out):
-    m, refit = check_inputs()
-    part = m['partition_of_area']
-    train = sorted(a for a, p in part.items() if p == 'train')
+    _, refit, train, by_id = check_inputs()
     fold = refit['train_oof_fold']
-    if sorted(fold) != train:
-        raise SystemExit('Fold assignment does not cover the training areas')
-    by_id = {a['aoi_id']: a for a in areas()}
-    for aid in train:
-        d = Path(by_id[aid]['dir'])
-        for n, h in m['areas'][aid]['inputs_sha256'].items():
-            if sha(d / n) != h:
-                raise SystemExit(f'Input changed since WP0: {aid}/{n}')
-    its = pv4_refit.items()
+    its = training_items(train, refit)
     pos = {it['aid']: i for i, it in enumerate(its)}
     base = pv4_refit.cols(its)
     a0 = np.load(REFIT / 'P_v4_train_oof.npz')
@@ -160,6 +175,8 @@ def percentile_map(p):
 
 
 def pct_of(value, s):
+    if not len(s) or not np.isfinite(value).all():
+        raise ValueError('A percentile requires a finite score at every position and a non-empty reference')
     return 100.0 * np.searchsorted(s, value, side='right') / len(s)
 
 
@@ -210,15 +227,22 @@ def backgrounds(span, valid_fn, power, offset=300.0, clearance=100.0):
 
 
 def measure(fitdir, out):
-    m, refit = check_inputs()
+    m, refit, train, by_id = check_inputs()
     rec = load(fitdir / 'fit.json')
+    if rec['wp0_manifest_sha256'] != WP0_MANIFEST_SHA256 or rec['refit_sha256'] != REFIT_SHA256:
+        raise SystemExit('D2 fit uses different partitions')
+    folds = refit['train_oof_fold']
+    if set(rec['folds']) != {str(k) for k in folds.values()}:
+        raise SystemExit('D2 fold set differs from A0')
+    for k, fold in rec['folds'].items():
+        if fold['held_out'] != [a for a in train if str(folds[a]) == k] or fold['a0_check_max_abs_diff'] != 0:
+            raise SystemExit(f'D2 held-out areas or A0 reproduction mismatch: fold {k}')
     if sha(fitdir / 'D2_train_oof.npz') != rec['files_sha256']['D2_train_oof.npz']:
         raise SystemExit('D2 maps changed')
-    part = m['partition_of_area']
-    train = sorted(a for a, p in part.items() if p == 'train')
     comp = {a: c['component'] for c in m['components'] for a in c['areas'] if a in train}
-    by_id = {a['aoi_id']: a for a in areas()}
     maps = {'A0': np.load(REFIT / 'P_v4_train_oof.npz'), 'D2': np.load(fitdir / 'D2_train_oof.npz')}
+    if any(sorted(z.files) != train for z in maps.values()):
+        raise SystemExit('Expected exactly the WP0 training maps')
     rows, bg_rows = [], []
     for aid in train:
         spans = m['areas'][aid]['spans']
@@ -232,13 +256,14 @@ def measure(fitdir, out):
         valid = maps['A0'][aid]
 
         def valid_fn(q):
-            r, c = v4.xy_to_rc(np.array([q]), t, shape)[:2]
-            ok = v4.xy_to_rc(np.array([q]), t, shape)[2]
+            r, c, ok = v4.xy_to_rc(np.array([q]), t, shape)
             return bool(ok[0]) and np.isfinite(valid[r[0], c[0]])
 
         bgs = [backgrounds(s, valid_fn, power) for s in spans]
         for name, arr in maps.items():
             p = arr[aid].astype(np.float64)
+            if p.shape != shape or not np.array_equal(np.isfinite(p), np.isfinite(valid)):
+                raise SystemExit(f'Map shape or finite mask mismatch: {aid}')
             pm, s_sorted = percentile_map(p)
             for i, s in enumerate(spans):
                 pts = np.array([s['a'], (np.asarray(s['a']) + np.asarray(s['b'])) / 2, s['b']])

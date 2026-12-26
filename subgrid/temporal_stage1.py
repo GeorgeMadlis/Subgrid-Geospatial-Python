@@ -13,6 +13,7 @@ Commands (run from the repository root, each into a new directory)
                       bilinear resampling; validity rechecked with DN > 0 in all four bands
   register --run DIR --bands DIR   training areas only: shift of each day's B08 against the median of the other
                       days, on overlapping valid cells (descriptive; no day is rejected here)
+  verify --run DIR --bands DIR     read-only check of the archive, reference windows, validity and shift groups
 
 No model is fitted and no span, label or score is used. Every rule below is fixed before the run.
 """
@@ -23,7 +24,6 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 import hashlib
-import json
 import math
 from pathlib import Path
 import threading
@@ -39,7 +39,7 @@ import shapely
 from shapely.geometry import box
 
 from subgrid.corridor_data import STAC, TO_LL, UA, commit, load, now, save, sha
-from subgrid.jepa_wp0 import areas
+from subgrid.jepa_wp0 import REGISTRY
 
 ROOT = Path(__file__).resolve().parent.parent
 WP0 = ROOT / 'runs' / 'jepa-wp0-20261225'
@@ -164,14 +164,25 @@ def read_scl(href, transform, shape):
         except Exception as e:               # network and decoding errors are retried, then recorded
             err = e
             time.sleep(2 * 2 ** i)
-    raise RuntimeError(str(err)[:300])
+    # Rasterio errors can contain the signed asset URL. Never persist it in a manifest.
+    raise RuntimeError(f'SCL read failed ({type(err).__name__})') from None
+
+
+def development_grids():
+    if sha(WP0 / 'split_manifest.json') != WP0_MANIFEST_SHA256:
+        raise SystemExit('WP0 manifest differs from the frozen version')
+    wp = load(WP0 / 'split_manifest.json')
+    if sha(REGISTRY) != wp['registry_sha256']:
+        raise SystemExit('Area registry differs from WP0')
+    grids = {a['aoi_id']: a for a in load(REGISTRY)['aois'] if a['split'] == 'dev'}
+    if set(grids) != set(wp['partition_of_area']):
+        raise SystemExit('Area list differs from WP0')
+    return wp, grids
 
 
 def masks(out):
-    if sha(WP0 / 'split_manifest.json') != WP0_MANIFEST_SHA256:
-        raise SystemExit('WP0 manifest differs from the frozen version')
-    part = load(WP0 / 'split_manifest.json')['partition_of_area']
-    by_id = {a['aoi_id']: a for a in areas()}
+    wp, by_id = development_grids()
+    part = wp['partition_of_area']
     out.mkdir(parents=True, exist_ok=False)
     start, end = RULES['acquired_window']
     manifest = {'created_utc': now(), 'source_commit': commit(), 'source_sha256': sha(__file__), 'rules': RULES,
@@ -209,6 +220,37 @@ def masks(out):
 
 
 # ---------- composition and counts ----------
+
+def checked_masks(run):
+    """A manifest is checkpointed after each area. A partial checkpoint cannot pass the rule."""
+    m = load(run / 'manifest.json')
+    wp, grids = development_grids()
+    part = wp['partition_of_area']
+    if m['wp0_manifest_sha256'] != WP0_MANIFEST_SHA256 or set(m['areas']) != set(part):
+        raise SystemExit('Incomplete or different WP0 cohort')
+    if any(m['rules'].get(k) != v for k, v in RULES.items() if k not in ('bands', 'registration')):
+        raise SystemExit('Mask rules differ from the recorded run')
+    for aid, a in m['areas'].items():
+        grid = grids[aid]
+        if (a['partition'] != part[aid] or grid['crs'] != 'EPSG:3301'
+                or a['shape'] != grid['shape'] or a['transform'] != grid['transform']):
+            raise SystemExit(f'WP0 grid or partition mismatch: {aid}')
+        if a['failed_reads'] or any(i['status'] != 'ok' for i in a['items']):
+            raise SystemExit(f'Incomplete SCL reads: {aid}')
+        if sha(run / f'scl_{aid}.npz') != a['file_sha256']:
+            raise SystemExit(f'SCL file changed: {aid}')
+    return m
+
+
+def checked_bands(run, bdir, m):
+    b = load(bdir / 'bands.json')
+    if (b['masks_manifest_sha256'] != sha(run / 'manifest.json') or set(b['areas']) != set(m['areas'])
+            or b['rules'] != RULES['bands']):
+        raise SystemExit('Band archive incomplete or from a different masks run')
+    for aid, a in b['areas'].items():
+        if a['failed'] or sha(bdir / f'bands_{aid}.npz') != a['file_sha256']:
+            raise SystemExit(f'Incomplete or changed band file: {aid}')
+    return b
 
 def compose_days(stack, items):
     """(G, H, W) granule SCL windows -> day list, (D, H, W) composite SCL and source index (NONE = no granule)."""
@@ -295,13 +337,11 @@ def area_report(stack, items, ref_item, windows):
 
 
 def report(run):
-    m = load(run / 'manifest.json')
+    m = checked_masks(run)
     if m['source_sha256'] != sha(__file__):
         print('note: source changed since the masks run; rules recorded in the manifest apply')
     rows = {}
     for aid, a in m['areas'].items():
-        if sha(run / f'scl_{aid}.npz') != a['file_sha256']:
-            raise SystemExit(f'SCL file changed: {aid}')
         stack = np.load(run / f'scl_{aid}.npz')['scl']
         rows[aid] = {'partition': a['partition'], 'items_kept': len(a['items']),
                      'failed_reads': a['failed_reads'], **area_report(stack, a['items'], a['reference_item'],
@@ -369,7 +409,7 @@ def read_bands(scl_href, transform, shape):
         except Exception as e:               # network and decoding errors are retried, then recorded
             err = e
             time.sleep(2 * 2 ** i)
-    raise RuntimeError(str(err)[:300])
+    raise RuntimeError(f'Band read failed ({type(err).__name__})') from None
 
 
 def contributing(stack, items, window):
@@ -383,7 +423,9 @@ def contributing(stack, items, window):
 
 
 def bands(run, out):
-    m = load(run / 'manifest.json')
+    m = checked_masks(run)
+    if load(run / 'report.json')['manifest_sha256'] != sha(run / 'manifest.json'):
+        raise SystemExit('Coverage report does not match the masks run')
     out.mkdir(parents=True, exist_ok=False)
     rec = {'created_utc': now(), 'source_commit': commit(), 'source_sha256': sha(__file__),
            'masks_manifest_sha256': sha(run / 'manifest.json'), 'rules': RULES['bands'], 'areas': {}}
@@ -426,7 +468,9 @@ def day_series(stack, items, dn, granule, window):
             vals = dn[k][:, sel].astype(np.float32)
             good = (vals > 0).all(0)
             base = items[int(g)]['processing_baseline']
-            off = -1000.0 if base and float(base) >= 4 else 0.0
+            if not base:
+                raise ValueError(f'Missing processing baseline for granule {g}')
+            off = -1000.0 if float(base) >= 4 else 0.0
             rr, cc = np.nonzero(sel)
             refl[j][:, rr[good], cc[good]] = (vals[:, good] + off) / 10000.0
             valid[j][rr[good], cc[good]] = True
@@ -435,21 +479,17 @@ def day_series(stack, items, dn, granule, window):
 
 def register(run, bdir):
     from skimage.registration import phase_cross_correlation
-    m = load(run / 'manifest.json')
-    b = load(bdir / 'bands.json')
+    m = checked_masks(run)
+    checked_bands(run, bdir, m)
     out = {'created_utc': now(), 'source_sha256': sha(__file__), 'bands_sha256': sha(bdir / 'bands.json'),
            'rules': RULES['registration'], 'areas': {}, 'validity_with_bands': {}}
     for aid, a in m['areas'].items():
-        if sha(bdir / f'bands_{aid}.npz') != b['areas'][aid]['file_sha256']:
-            raise SystemExit(f'Band file changed: {aid}')
         stack = np.load(run / f'scl_{aid}.npz')['scl']
-        z = np.load(bdir / f'bands_{aid}.npz')
-        names, refl, valid = day_series(stack, a['items'], z['dn'], z['granule'], RULES['windows']['primary'])
-        names_j, _, valid_j = day_series(stack, a['items'], z['dn'], z['granule'], RULES['windows']['sensitivity_june'])
+        with np.load(bdir / f'bands_{aid}.npz') as z:
+            names, refl, valid = day_series(stack, a['items'], z['dn'], z['granule'], RULES['windows']['primary'])
+        valid_j = valid[in_window(names, RULES['windows']['sensitivity_june'])]
         ref_day = next((r['datetime'][:10] for r in a['items'] if r['id'] == a['reference_item']), None)
-        cloudy = []
-        _, comp, _ = compose_days(stack, a['items'])
-        all_names = compose_days(stack, a['items'])[0]
+        all_names, comp, _ = compose_days(stack, a['items'])
         flags = dict(zip(all_names, partly_cloudy(comp, all_names, ref_day)))
         pc = np.array([flags[n] for n in names], bool)
         out['validity_with_bands'][aid] = {
@@ -501,6 +541,110 @@ def register(run, bdir):
     print('saved', bdir / 'register.json')
 
 
+def verify(run, bdir):
+    """Rebuild the observation counts, without changing either archive or estimating new shifts."""
+    from scipy.ndimage import binary_dilation
+
+    m = checked_masks(run)
+    b = checked_bands(run, bdir, m)
+    wp, grids = development_grids()
+    report_data, reg = load(run / 'report.json'), load(bdir / 'register.json')
+    train = {aid for aid, a in m['areas'].items() if a['partition'] == 'train'}
+    if (report_data['manifest_sha256'] != sha(run / 'manifest.json')
+            or reg['bands_sha256'] != sha(bdir / 'bands.json') or set(reg['areas']) != train
+            or set(report_data['areas']) != set(m['areas']) or set(reg['validity_with_bands']) != set(m['areas'])):
+        raise SystemExit('Reports do not match these archives')
+    shifts, products, counts = defaultdict(list), set(), Counter()
+    gated = defaultdict(dict)
+    for aid, a in m['areas'].items():
+        items = a['items']
+        with np.load(run / f'scl_{aid}.npz') as z:
+            stack = z['scl']
+        with np.load(bdir / f'bands_{aid}.npz') as z:
+            dn, granule = z['dn'], z['granule']
+        for i, window in zip(items, stack, strict=True):
+            if hashlib.sha256(window.tobytes()).hexdigest() != i['window_sha256']:
+                raise SystemExit(f'SCL window mismatch: {aid}')
+            products.add(i['id'])
+        counts['SCL windows'] += len(items)
+        counts['band windows'] += len(dn)
+        band_meta = b['areas'][aid]
+        if (granule.tolist() != contributing(stack, items, RULES['windows']['primary'])
+                or granule.tolist() != band_meta['granule_index'] or len(dn) != len(granule)
+                or [items[i]['id'] for i in granule] != band_meta['granules']):
+            raise SystemExit(f'Source indices differ: {aid}')
+        area = area_report(stack, items, a['reference_item'], RULES['windows'])
+        if report_data['areas'][aid] != dict(area, partition=a['partition'], items_kept=len(items), failed_reads=0):
+            raise SystemExit(f'Mask report mismatch: {aid}')
+        if area['reference_day']:
+            idx = next(i for i, item in enumerate(items) if item['id'] == a['reference_item'])
+            ref = Path(grids[aid]['dir'])
+            for name in ('SCL.tif', 's2.tif'):
+                if sha(ref / name) != wp['areas'][aid]['inputs_sha256'][name]:
+                    raise SystemExit(f'WP0 reference changed: {aid}/{name}')
+            with rasterio.open(ref / 'SCL.tif') as src:
+                if not np.array_equal(src.read(1), stack[idx]):
+                    raise SystemExit(f'Reference SCL differs: {aid}')
+            counts['SCL references'] += 1
+            if idx in granule:
+                with rasterio.open(ref / 's2.tif') as src:
+                    old = src.read([src.descriptions.index(k) + 1 for k in BANDS])
+                new = dn[granule.tolist().index(idx)]
+                clear = np.isin(stack[idx], VALID)
+                common = clear & (new > 0).all(0) & (old > 0).all(0)
+                different = common & (new != old).any(0)
+                edge = binary_dilation(~clear, structure=np.ones((3, 3), bool))
+                counts['band references'] += 1
+                counts['common cells'] += int(common.sum())
+                counts['different cells'] += int(different.sum())
+                counts['differences beside masked cells'] += int((different & edge).sum())
+                if different.any():
+                    print(aid, 'reference cells with different DN', int(different.sum()))
+
+        names, _, valid = day_series(stack, items, dn, granule, RULES['windows']['primary'])
+        pc = np.isin(names, area['windows']['primary']['partly_cloudy_dates'])
+        june = in_window(names, RULES['windows']['sensitivity_june'])
+        frac = valid.mean(axis=(1, 2))
+        best = int(np.argmax(frac))
+        fields = {'primary': valid, 'primary_partly_cloudy': valid[pc], 'june': valid[june],
+                  'june_partly_cloudy': valid[pc & june]}
+        stats = {k: cell_stats(v.sum(0)) for k, v in fields.items()}
+        if a['partition'] in ('train', 'inner_val'):
+            for key, values in stats.items():
+                gated[key][aid] = values['median']
+        del stats['june_partly_cloudy']  # not a field of the original register
+        if reg['validity_with_bands'][aid] != dict(stats, partition=a['partition'], best_day=names[best],
+                                                    best_day_valid_fraction=frac[best]):
+            raise SystemExit(f'Band report mismatch: {aid}')
+        if aid in train:
+            for day, share, cloudy, row in zip(names, frac, pc, reg['areas'][aid]['days'], strict=True):
+                status = 'subpixel' if share >= .9 else 'masked whole cells' if share >= .2 else 'not estimated'
+                if row['day'] != day or row['valid_fraction'] != share or row['status'] != status:
+                    raise SystemExit(f'Registration day mismatch: {aid} {day}')
+                shift = None if share < .2 else math.hypot(row['shift_rows'], row['shift_cols'])
+                shifts[status, bool(cloudy)].append(shift)
+        print(aid, a['partition'], 'best', names[best], 'missing', int((~valid[best]).sum()),
+              'days >=99%', int((frac >= .99).sum()), 'medians', stats['primary']['median'],
+              stats['primary_partly_cloudy']['median'])
+    print(dict(counts), 'distinct products', len(products))
+    for key, values in gated.items():
+        failed = sorted(k for k, v in values.items() if v < 4)
+        name = 'sensitivity_june' if key.startswith('june') else 'primary'
+        series = 'valid_4_7_partly_cloudy' if key.endswith('cloudy') else 'valid_4_7'
+        mask_gate = report_data['four_day_rule'][f'{name}/{series}']
+        if mask_gate['failing_areas'] != failed or mask_gate['met'] != (not failed):
+            raise SystemExit(f'Band and mask eligibility disagree: {key}')
+        print(key, 'minimum median', min(values.values()), 'below four', failed)
+    for (status, cloudy), vals in sorted(shifts.items()):
+        print(status, 'partly cloudy', cloudy, 'area-days', len(vals), end=' ')
+        if status == 'not estimated':
+            print()
+        else:
+            large = [x for x in vals if x > 1]
+            print('zero', vals.count(0), 'one', vals.count(1), 'median/p95/max', np.percentile(vals, [50, 95, 100]),
+                  'above one', len(large), 'smallest above one', min(large, default=None))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -509,9 +653,10 @@ def main():
     bp = sub.add_parser('bands')
     bp.add_argument('--run', type=Path, required=True)
     bp.add_argument('--out', type=Path, required=True)
-    rp = sub.add_parser('register')
-    rp.add_argument('--run', type=Path, required=True)
-    rp.add_argument('--bands', type=Path, required=True)
+    for name in ('register', 'verify'):
+        rp = sub.add_parser(name)
+        rp.add_argument('--run', type=Path, required=True)
+        rp.add_argument('--bands', type=Path, required=True)
     args = ap.parse_args()
     if args.cmd == 'masks':
         masks(args.out)
@@ -519,8 +664,10 @@ def main():
         report(args.run)
     elif args.cmd == 'bands':
         bands(args.run, args.out)
-    else:
+    elif args.cmd == 'register':
         register(args.run, args.bands)
+    else:
+        verify(args.run, args.bands)
 
 
 if __name__ == '__main__':
