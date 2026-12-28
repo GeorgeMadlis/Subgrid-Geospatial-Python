@@ -1,0 +1,161 @@
+# Why are most mapped spans never found?
+
+**Protocol, revision 2, 28 December 2026. Nothing below has been measured.** Revision 2 settles the 16 points in Claude Code's plan. It also turns question 4 into a description, for the reason given [there](#four-questions).
+
+Descriptive study of saved maps and images. No model is fitted, and no threshold, filter, linker or ranking is changed. It follows the [Stage 2 result](Temporal-Stage2.md) (`d660327`).
+
+## Question
+
+In Stage 2, 173 of 247 eligible spans were candidates in none of the 26 maps. What stopped them: the image, the model, or the way lines are extracted? Each answer leads to different work.
+
+| Group | Never found | Eligible | Never-found spans come from |
+|---|---:|---:|---|
+| **G1.** Component 1 (`dev_01`, `dev_04`, `dev_05`, `dev_19`) | 131 | 151 | 11 line systems in one linked cluster |
+| **G2.** All other training and inner spans | 42 | 96 | 8 line systems in 7 components |
+
+A *line system* is the `system` label in `spans.csv`, read together with its partition: training S3 and inner S3 are different lines. The systems in G1 are linked, so they are not independent evidence.
+
+Read G1 and G2 separately. A pooled figure would mostly describe one cluster.
+
+## What was known when this was written
+
+- **Group sizes** by component, area, system and run length, from `score/spans.csv` (`079b3eb8…`). No setting, image or response was compared with them.
+- **[Stage 0](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/JEPA_Ridge_Diagnostic_Stage_0.md).** For A0 on training folds, 143 of 164 misses lacked a raw ridge branch at one or more positions.
+- **[Ridge response](Ridge-Response.md).** In component 1, only 25% of spans had a weakest-position peak of at least 0.4 in A0. The percentile AUC against shifted backgrounds was still 0.77.
+- **[Power-HV v6 diagnosis](../../Second-Brain-Subgrid-Geospatial/04_Problems_and_Cases/Power_HV_v6_Fresh_Test.md).** `test_v5_03`, which belongs to component 1, has several lines in one clearing about 150 m wide. Responses lay at its edges. `dev_01`, `dev_04` and `dev_19` were said to look similar.
+- **[Refit record](PV4-Refit.md).** Fold 0 holds out all of component 1. Its model never saw that system. The archived old folds split components 1 and 5, so those maps leaked, but unevenly. Only `dev_05` and `dev_22` were predicted by a model that had seen most of their own component. For `dev_01`, `dev_04` and `dev_19` the model had seen only the 11 spans of `dev_05`.
+
+**Expectation, recorded in advance.** G1 is mainly shared corridors, with weak or displaced responses and poor transfer to a held-out system. G2 has no single cause.
+
+## Population and inputs
+
+- **Spans.** The 185 training and 62 inner spans from WP0 `e71acba2…`. Never found means `all = 0` in all 26 maps of `spans.csv`. The 74 other spans are the reference group.
+- **Baseline maps.** Grouped A0 `08a7a794…` for training and A0 `482b8a23…` for inner validation. Seeds 1–4 of A0 are a stability check only.
+- **Archived maps.** `runs/linear-v4/oof/P_v4.npz`, `206491e9…`. Used only for question 4. The file also holds the five outer areas. Read only the 24 allowed keys and hash the whole file.
+- **Images.** The archived 2025 scene (`s2.tif`: B02, B03, B04, B08) and the May–August median (`features/median.npz`, `44f45688…`).
+- **Context.** ESA WorldCover 2021 (`worldcover.tif`) and the frozen OSM power snapshots.
+- **Excluded.** The five outer areas. Load none of their images, labels or maps.
+
+## Steps
+
+```mermaid
+flowchart TD
+  A["prepare<br/>settings, backgrounds, photo sample<br/>opens no Sentinel-2 band or model map"] --> B{"User checks<br/>maps and 20 photo locations"}
+  B -->|Correct or stop| A
+  B -->|Approve| C["freeze<br/>commit code and protocol hashes"]
+  C --> D["measure once<br/>questions 1 to 4"]
+  D --> E["Stability<br/>omit each system, A0 seeds 1 to 4"]
+  E --> F["Report by group<br/>no new method chosen"]
+```
+
+## Definitions, fixed before measurement
+
+**Positions.** Both supports and the midpoint, as in the frozen scorer.
+
+**Valid cells.** The `valid` array of each P_v4 cache. `prepare` may read that array and nothing else from the cache. `measure` first checks that it equals the finite cells of every map used.
+
+**Beside the span.** Cells or line parts whose projection on the span axis falls between the two supports.
+
+**Setting: corridor.**
+- Draw the normal through the midpoint. A neighbour is another mapped `power=line` or `minor_line` that crosses it 15–100 m away and runs within 20° of the span there, ignoring direction. Any voltage counts, unknown included. Cables do not.
+- A way crossing within 15 m belongs to the span's own line. Sort the neighbours by offset on each side. Count a new line only when it lies more than 15 m from the last one counted.
+- A span with at least one neighbour is *shared*. Otherwise it is *single*. Report the number of neighbours and the offset of the outermost one.
+- The *corridor* is the span axis plus the neighbours. To measure distance to it, clip neighbours to the axis extended by 150 m at each end.
+
+**Setting: land cover.**
+- *Flank cells* lie beside the span, 60–150 m from the nearest corridor line. Leave out cells within 40 m of any mapped power way.
+- The tree share is WorldCover class 10 among flank cells, leaving out nodata (0). Do not limit it to Sentinel-2 valid cells. Average the two sides. If a side has fewer than half its expected cells, use the other and flag the span.
+- *Forest* is at least 0.5, *open* is below 0.2 and *mixed* is between, as in `power_span_profiles.context`. Flag a span as *one-sided* if the two sides differ by more than 0.5.
+
+**Backgrounds.**
+- Move the span and its neighbours together by ±300, ±400 and ±500 m along the normal.
+- Keep a copy if all three span positions are on valid cells and every moved line, beside the span, stays more than 100 m from every mapped power way, cables included.
+- One pool per area serves both groups: the copies of **all** its eligible spans, found or not. An area with fewer than 20 copies gives no AUC or background share, and its spans are *not assessed*.
+- Report the copies kept per span and per area in `prepare`. If more than a quarter of the never-found spans in G1 or G2 would be not assessed, stop and ask the user before the freeze.
+
+**Within-area AUC.** The probability that a span scores above a background copy *from the same area*, with ties counted as half. Average the areas, weighted by their number of assessed spans in the group.
+
+## Four questions
+
+| | Measure | Yes | No |
+|---|---|---|---|
+| **1. Is the corridor visible in the image?** | Within-area AUC of the image score | ≥ 0.70 in either image | ≤ 0.60 in both |
+| **2. Does the baseline map rank it above background?** | Within-area AUC of the weakest of the three A0 peaks within 40 m | ≥ 0.70 | ≤ 0.60 |
+| **3. Is the response beside the line?** | Off-axis share of spans minus that of backgrounds | ≥ 0.20 | ≤ 0.10 |
+| **4. Does seeing the same line system in training help?** | Strong-response share by area, archived and refitted | Description only | Description only |
+
+Anything else is *unclear*.
+
+- **Image score (1).**
+  - For each band take the median of valid cells within 15 m of the axis, beside the span, minus the median of valid flank cells. The archived scene uses the WP0 validity mask (`jepa_wp1.reflectance`). The seasonal median uses its finite cells.
+  - Subtract the median of the same contrast over the area's background pool and divide by 1.4826 × its MAD. Leave out all copies of the scored span, or of the copy's source span. Sum the four squares.
+  - The score has no direction, because a corridor may be brighter or darker than its surroundings.
+  - Not assessed: fewer than 10 centre or 20 flank cells, fewer than 10 copies left in the pool, or a MAD of zero.
+  - *Check:* repeat the AUC with each span compared only with its own copies. Shared and single corridors have different flanks, and the shared pool mixes them. If this changes the answer, call question 1 unclear.
+- **Baseline rank (2).** `ridge_response.position_peaks` with a 40 m disc, taking the weakest of the three positions.
+- **Off-axis (3).**
+  - The outer peak at a position is the highest value among cells 40–150 m away across the axis, on either side, and within 15 m of the normal through that position.
+  - A span is off-axis if every position reaches 0.4 in the disc or the outer zone, but not every position reaches it in the disc.
+  - Weight the background share by area in the same way as the AUC.
+  - At the positions that fail in the disc, report how often the outer peak lies within 40 m of a mapped power way other than the span's own line.
+- **Strong response (4).** All three positions reach 0.4 in the disc.
+  - Report the share for each of the 14 areas with eligible spans, for all spans and for never-found spans.
+  - Put `dev_05` and `dev_22` first. They are the only strongly leaked areas and hold 24 eligible spans, 10 of them never found.
+  - No yes or no is given. The leak is too uneven, those spans are too few, and the archived models also trained on more areas. A real test of transfer needs new fits under its own protocol.
+
+**Training coverage, descriptive.** For each of the four folds and the final fit, count the eligible spans in its training areas by corridor and land-cover setting. This shows whether the fold 0 model had seen any shared corridor.
+
+## Reading the answers
+
+Questions 1–3 are answered for the never-found spans of G1 and G2 separately. Several rows can apply. Question 4 supports no action by itself.
+
+| Answers | What it would support |
+|---|---|
+| 1 no, 2 no | Sentinel-2 at 10 m may not show these lines. No further optical representation, JEPA included, for this setting. Consider laser scanning or radar |
+| 1 yes, 2 no | The signal is there but the features or training examples miss it. This is the case where a learned representation could help, tested on new line systems |
+| 2 yes | The map holds evidence below the fixed threshold. Study extraction with relative scores, on new areas |
+| 3 yes | Lines share a wide corridor. Reconsider the target and score as a corridor, not a centreline |
+| 1 yes, and the training folds held few or no spans of that setting | Missing examples are a plausible cause. Test it by adding line systems, before trying a new encoder |
+
+**Stability.** Repeat each answer with every line system omitted in turn, and in G2 also every component. Drop its spans **and** their background copies, then recompute the MAD, the 20-copy test and the weights. An answer that changes in any way, including to unclear, is *unstable*, and no action follows from it. If fewer than ten assessed spans remain, report that the check was not possible. Repeat questions 2 and 3 with A0 seeds 1–4 and report how many of the five seeds agree.
+
+**By setting.** Report each measure for shared and single, and separately for forest, mixed and open. Give an answer only for a setting with at least ten never-found spans from at least two line systems. For the crossed 2 × 3 table give counts only. Show figures, without answers, for the 74 found spans.
+
+## User check before measurement
+
+`prepare` draws one map per area with spans, showing mapped lines, settings and backgrounds over the WorldCover classes. WorldCover is a map product, not a Sentinel-2 band, so `prepare` may open it.
+
+It also lists 20 never-found spans, ten from each group. Shuffle each group's systems with `random.Random(20261228)`, then take one random span from each system in turn until there are ten. Give the midpoint and both supports in EPSG:3301 and WGS84.
+
+The user looks at all three points of each span on a recent Maa- ja Ruumiamet orthophoto and fills in `tasks/never-found-photo-check.csv`, one row per span:
+
+| Column | Values |
+|---|---|
+| `line_present` | yes / no / unsure |
+| `clearing_visible` | yes / no / unsure |
+| `several_lines` | yes / no / unsure |
+| `photo_year` | year |
+| `note` | free text |
+
+If three or more of the ten in a group are *no*, stop and review the reference. If *no* and *unsure* together reach three, the user decides whether to go on. An orthophoto check is not a field check.
+
+## Running once
+
+- `freeze` refuses uncommitted code, an incomplete photo record or a met stop rule. It hashes the code, this file, the `prepare` outputs, the photo record and every input.
+- `measure` creates its marker with an exclusive file operation, so two runs cannot start together. The marker lives in the freeze folder.
+- It saves the raw values for every span and copy before it computes any answer. It saves all outputs before printing a result.
+- After a crash only the user may remove the marker, with a dated note here.
+
+## Limits
+
+- All areas are reused. The study can suggest a cause. It cannot show that a change improves detection.
+- G1 is one linked cluster. Its spans are not independent examples.
+- Never-found spans were selected for weak results in these maps, so questions 2–4 partly describe that selection. Compare them with the found spans.
+- The 26 maps share features, labels and extraction. They are not 26 independent tests.
+- Copies of neighbouring spans overlap in place, so the background pool is smaller than its count suggests.
+- WorldCover is from 2021 and the images are from 2025. OSM is a weak reference.
+- The cut-offs are choices, not measured limits.
+
+## Outputs
+
+`runs/never-found-<date>/` holds the settings, backgrounds, per-span measures, summary, figures and hashes. Record the run here. Add a case note to the research vault only after the user has reviewed the result.
