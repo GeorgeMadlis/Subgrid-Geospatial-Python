@@ -119,6 +119,7 @@ Exit 0. `result.json` `22cfe8d4bf26c05a4ed9d10ff776fe639f53dcb34f476a1f82476895f
 
 **Observations.**
 - The D2-window day was 100% band-valid in every area except Pärnu (0.999981). It was never the archived reference day. In 13 areas the reference is from 8 or 10 September 2025. It is outside the window and not among the archived items, so it could not be selected.
+  - **Correction, 28 December 2026.** 12 of the 24 training and inner areas have a September reference date, not 13: 7 training (`dev_02`, `dev_06`, `dev_11`, `dev_15`, `dev_18`, `dev_27` on 8 September; `dev_12` on 10 September) and 5 inner (`dev_08`, `dev_23`, `dev_26` on 8 September; `dev_10`, Pärnu on 10 September). Checked against the `layers.sentinel2.acquisition_datetime` in each area's source manifest, whose `s2.tif` matched its hash in the WP0 manifest `e71acba2…`, and against `reference_item` in the Stage 1 masks manifest. The two sources agree. The outer area `alutaguse` (10 September) is not in this screen.
 - No cell lacked a valid day. Two cells in `dev_04` lacked a partly cloudy valid day. The lowest per-cell full-series counts were 1 in Pärnu and 2 in `dev_05`.
 - No partly cloudy day was ≥ 90% valid. Training partly cloudy area-days were 169 at 20–90% and 115 below 20%.
 - Class 7 made up 1.8–16.0% of valid cell-days in the full series (Pärnu highest) and 4.4–30.4% in the partly cloudy subset.
@@ -148,7 +149,20 @@ Exit 0 in one session, with both thread variables recorded as 4. `fits.json` `31
 
 The user approved one `score` run under protocol `e71c470f…`, provided every pre-scoring check passed, and asked for no edit under `subgrid/` or `tests/`. This record reports results without interpretation. No setting was tuned and no arm was added.
 
-**Codex's findings.** Claude did not have Codex's findings on this step when it wrote this record. They are not in this task note, the research vault or the Git history, and the approval message did not list them. The checks in parts A and C below were run as the approval specified. The user still needs to add the findings and how each was handled.
+**Codex's findings, added 28 December 2026.** Codex reviewed `9f52f73` and concluded "not ready". It did not have access to the real files under `runs/`. Each finding and how it was handled:
+
+| Severity | Finding | Handling |
+|---|---|---|
+| High | The MOSS files were not pinned. | Handled. All 48 matched the Stage 0 manifest before (A4) and after (C1) scoring. |
+| High | Two score runs could start together. | Handled. The `score.lock` directory was created first and only one run was started. |
+| High | Unit or merged maps could be replaced. | Handled. The merged maps were compared with their units (A5), and the 182 map hashes were unchanged after scoring (C2). |
+| Medium | The D2 inputs could change after the freeze. | Seeds 1–4 used the same D2 inputs as seed 0 in one fit session (A6), and the seed-0 D2 refits were bit-identical to the archived maps (A5). |
+| Medium | Predictions outside the finite-MOSS area can affect nearby lines. | No effect here. No valid P_v4 cell lacked a MOSS value (A7). |
+| Low | "Unbridged" ignores gaps joined during extraction. | Limitation. It excludes only gaps joined in the second linking step (D6). |
+| Low | An area with no partly cloudy dates would crash. | Did not occur. Every area had partly cloudy dates. |
+| Low | Some direct paired differences are missing. | They are in the score record (`score.json`). |
+
+The checks in parts A and C below were run as the approval specified. The two check scripts were copied unchanged on 28 December 2026 to `runs/temporal-stage2-20261226/checks/` (`prescore_check.py` `72c921d720217d7c3179092ebd4e5990d0886607017c6d4fbf6c1f3dee986984`, `postscore_check.py` `6fedb840cfe97bae2ca87ff4ffaba14b8bb69bba75bcb831664d5e0ec207fc20`, both matching the prefixes below). `runs/` is not tracked by Git, so the copies are local and these hashes are the record.
 
 ### A. Checks before scoring
 
@@ -318,3 +332,28 @@ Cell AP is the mean over components with positive cells. Training components 1, 
 The MOSS cell counts from check A7 are zero in all 24 areas (see part A).
 
 **State.** The run is scored once. `fits/SCORED` and `score.lock` remain. The research vault is unchanged. Nothing under `subgrid/` or `tests/` was edited.
+
+## Interpretation, 28 December 2026
+
+This section is separate from the results above. It is descriptive, and every figure in it was calculated after scoring, from `score/spans.csv` (`079b3eb8…`, 4,810 training and 1,612 inner rows: 26 maps × 185 and 62 spans). No model was run and nothing was tuned or rescored. The seeds measure refit noise (sample and model seed) on the same areas, not uncertainty across places.
+
+- **Gate.** Neither T1 nor T2 meets the gate rule with any of seeds 0–4. For each seed, neither strictly beats the same-seed A0, D2 and D2-window on both measures in both partitions, and neither reaches the thresholds (training 22 / 20, inner 16 / 15).
+- **Five-seed means**, candidates / shortlisted:
+
+  | Arm | Training | Inner |
+  |---|---|---|
+  | A0 | 18.6 / 15.2 | 13.2 / 10.6 |
+  | D2 | 20.2 / 17.8 | 16.4 / 16.2 |
+  | D2-window | 19.2 / 16.8 | 11.6 / 10.0 |
+  | T1 | 18.6 / 16.0 | 16.0 / 12.6 |
+  | T2 | 19.6 / 17.0 | 13.8 / 11.0 |
+
+- **Spans never found.** 142 of 185 training spans and 31 of 62 inner spans are candidates in none of the 26 maps.
+
+What this supports:
+- The Stage 2 gate was not met, so Stage 3 does not start under this design.
+- The screen used per-cell summaries that ignore date order. It does not show that a sequence model or a temporal JEPA is useless.
+- Within-season medians and variability gave no consistent gain over one archived near-clear image, on reused development areas.
+- D2 did better than D2-window on inner validation (five-seed means 16.4 / 16.2 against 11.6 / 10.0). The image date may matter, but this was not a planned test and there is no established cause.
+- Single-seed differences of a few spans are within refit noise. Across seeds 0–4, one arm's count varies by 3–7 spans (largest: training T1 shortlisted 12–19, inner T1 candidates 12–19).
+- Open question: why most mapped spans are never candidates in any arm.
