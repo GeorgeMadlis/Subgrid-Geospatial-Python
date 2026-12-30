@@ -5,6 +5,14 @@ Commands (run from the repository root)
                         and WorldCover only. No imagery is read. Writes precheck.json with every qualifying window in
                         the seeded order, the greedy spaced selection (at most 8) and, for each selected window, its
                         lines, distance to the nearest used area and the earlier areas that share its lines.
+  cohort                Stage 1. The approved selection as new/cohort.json (ids new_01 ... new_08).
+  acquire | prepare [--aid ID] | labels
+                        Stage 1. The v7 fresh-area pipeline (power_hv_data, unchanged, with the scene-coverage
+                        fallback) pointed at runs/ranking-new-areas-20261230/new: Sentinel-2 2020-2025, WorldCover,
+                        OSM power and transport, ETAK and OSM linear references; P_v4 feature caches; v4 LAS labels.
+  moss-registry         Stage 1. moss/aois.json: the new areas' 10 m grids, for moss_las_run on the Mac mini.
+  check                 Stage 1. Valid fraction, cell counts, eligible spans, MOSS completeness and label counts per
+                        area, and the drop rule. Nothing is extracted, ranked or scored.
 
 D1: windows 10 x 10 km centred every 2 km along OSM lines >= 110 kV, >= 6 km of >= 35 kV line inside, WorldCover tree
 0.25-0.85, water < 0.10, valid > 0.98; >= 10 km from every used area and from each other; no >= 110 kV way sharing a
@@ -38,6 +46,14 @@ MIN_LINE_M = 6000.0
 STEP_M = 2000.0
 WC = {'tree': (0.25, 0.85), 'max_water': 0.10, 'min_valid': 0.98}
 CODE = ('subgrid/ranking_new_areas.py', 'tests/test_ranking_new_areas.py')
+RUN = ROOT / 'runs' / 'ranking-new-areas-20261230'
+NEW = RUN / 'new'
+MOSS = RUN / 'moss'
+ETAK_DIR = ROOT / 'data' / 'raw' / 'etak-linear-new-20261230'
+OSM_DIR = ROOT / 'data' / 'raw' / 'osm-linear-new-20261230'
+SPLIT = 'new_rank'
+MOSS_CHECKPOINT_SHA256 = '9554c8abe4c6fd8078c08218bb97b5feb38f31070052505cc8fce1899d381f34'
+MIN_VALID = 0.98
 
 
 def require(ok, message):
@@ -208,12 +224,144 @@ def precheck(out):
               c['nearest_used_area'], c['nearest_used_km'], sorted(c['shares_lines_with']))
 
 
+# ---------- Stage 1 ----------
+
+def use_new():
+    """Point the unchanged v6/v7 pipeline at the new areas, with the v7 scene-coverage fallback."""
+    from subgrid import power_hv_data as phd
+    phd.OUT, phd.AOIS, phd.CACHE = NEW, NEW / 'aois', NEW / 'cache'
+    phd.LABELS, phd.PRED, phd.COHORT = NEW / 'labels', NEW / 'pred', NEW / 'cohort.json'
+    phd.ETAK, phd.OSM, phd.SCENE_FALLBACK, phd.RULES = ETAK_DIR, OSM_DIR, True, ROOT / PROTOCOL
+    return phd
+
+
+def cohort_doc(pre):
+    """The approved selection as a cohort in the v6/v7 format."""
+    require(pre['enough'] and N_MIN <= len(pre['selection']) <= N, 'The pre-check did not meet D2')
+    aois = [dict(c, aoi_id=c['window_id'], split=SPLIT) for c in pre['selection']]
+    return {'created_utc': now(), 'source_commit': commit(), 'protocol_sha256': sha(ROOT / PROTOCOL),
+            'precheck_sha256': sha(RUN / 'precheck' / 'precheck.json'),
+            'approval': 'Selection approved by the user on 30 December 2026 (D7) before any acquisition.',
+            'aois': aois}
+
+
+def cohort(_):
+    path = NEW / 'cohort.json'
+    require(not path.exists(), f'{path} exists')
+    NEW.mkdir(parents=True, exist_ok=True)
+    doc = cohort_doc(load(RUN / 'precheck' / 'precheck.json'))
+    save(path, doc)
+    print('cohort', [e['aoi_id'] for e in doc['aois']])
+
+
+def registry_entry(e):
+    from subgrid.corridor_data import grid_for
+    g, h, w = grid_for([float(x) for x in e['bounds']])
+    return {'aoi_id': e['aoi_id'], 'split': SPLIT, 'bounds': [float(x) for x in e['bounds']],
+            'dir': str(NEW / 'aois' / e['aoi_id']), 'transform': list(g)[:6], 'shape': [h, w], 'crs': 'EPSG:3301'}
+
+
+def moss_registry(_):
+    path = MOSS / 'aois.json'
+    require(not path.exists(), f'{path} exists')
+    MOSS.mkdir(parents=True, exist_ok=True)
+    save(path, {'created_utc': now(), 'source_commit': commit(), 'cohort_sha256': sha(NEW / 'cohort.json'),
+                'aois': [registry_entry(e) for e in load(NEW / 'cohort.json')['aois']]})
+    print('MOSS registry', path)
+
+
+def area_check(e, cache_valid, wp0_valid, spans, moss, labels):
+    """One area's Stage 1 record and the drop rule (valid < 0.98, or no MOSS, or no labels)."""
+    reasons = []
+    if cache_valid is None or cache_valid < MIN_VALID:
+        reasons.append('valid fraction below 0.98' if cache_valid is not None else 'no feature cache')
+    if not moss or not moss.get('complete'):
+        reasons.append('MOSS missing or incomplete')
+    if not labels:
+        reasons.append('labels missing')
+    long_ = sum(s['stratum'] == 'long' for s in spans)
+    return {'aoi_id': e['aoi_id'], 'cache_valid_fraction': cache_valid, 'wp0_valid_fraction': wp0_valid,
+            'eligible_spans': len(spans), 'eligible_long': long_, 'eligible_short': len(spans) - long_,
+            'eligible_ways': len({s['way'] for s in spans}), 'moss': moss, 'labels': labels,
+            'dropped': bool(reasons), 'drop_reasons': reasons}
+
+
+def moss_status(aid, registry):
+    import rasterio
+    d = MOSS / 'work' / aid
+    if not (d / 'inference.json').exists():
+        return None
+    inf, man = load(d / 'inference.json'), load(d / 'input_manifest.json')
+    hashes_ok = (sha(d / 's2_stack.npz') == man['sha256'] == inf['input_sha256']
+                 and all(sha(d / f) == h for f, h in inf['outputs'].items()))
+    with rasterio.open(d / 'moss_p10_max.tif') as src:
+        arr = src.read(1)
+        grid_ok = list(src.transform)[:6] == registry['transform'] and list(arr.shape) == registry['shape']
+    rules = [t['rule'] for t in man['tiles']]
+    finite = float(np.isfinite(arr).mean())
+    return {'tiles': len(rules), 'tile_rules': {k: rules.count(k) for k in sorted(set(rules))},
+            'items_searched': man['search']['n_items'], 'items_used': len(man['items']),
+            'acquire_failures': len(man['failures']), 'finite_fraction_10m': round(finite, 6),
+            'fraction_10m_max_ge_0_5': round(inf['fraction_10m_max_ge_0_5'], 4),
+            'checkpoint_matches': inf['checkpoint_sha256'] == MOSS_CHECKPOINT_SHA256, 'hashes_ok': hashes_ok,
+            'grid_ok': grid_ok, 'outputs': inf['outputs'],
+            'complete': bool(hashes_ok and grid_ok and finite == 1.0 and inf['checkpoint_sha256'] == MOSS_CHECKPOINT_SHA256)}
+
+
+def check(_):
+    from subgrid import jepa_wp0 as w0
+    out = RUN / 'stage1.json'
+    require(not out.exists(), f'{out} exists')
+    reg = {a['aoi_id']: a for a in load(MOSS / 'aois.json')['aois']}
+    summary = load(NEW / 'labels' / 'labels_summary.json')['aois'] if (NEW / 'labels' / 'labels_summary.json').exists() else {}
+    rows, inputs = [], {}
+    for e in load(NEW / 'cohort.json')['aois']:
+        aid, a = e['aoi_id'], reg[e['aoi_id']]
+        cp = NEW / 'cache' / f'{aid}.npz'
+        cache_valid = None
+        if cp.exists():
+            with np.load(cp) as z:
+                require(list(z['valid'].shape) == a['shape'], f'{aid}: cache grid mismatch')
+                cache_valid = round(float(z['valid'].mean()), 6)
+            inputs[str(cp.relative_to(ROOT))] = sha(cp)
+        valid, _ = w0.valid_mask(a)
+        spans = w0.eligible_spans(a, w0.osm(a), valid)
+        lp = NEW / 'labels' / f'{aid}.npz'
+        labels = summary.get(aid) if lp.exists() else None
+        if lp.exists():
+            inputs[str(lp.relative_to(ROOT))] = sha(lp)
+        for f in ('osm/overpass_power.json', 's2.tif', 'SCL.tif', 's2_multiyear.npz', 'manifest.json'):
+            inputs[f'runs/ranking-new-areas-20261230/new/aois/{aid}/{f}'] = sha(Path(a['dir']) / f)
+        rows.append(area_check(e, cache_valid, round(float(valid.mean()), 6), spans, moss_status(aid, a), labels)
+                    | {'cells': int(np.prod(a['shape'])),
+                       'osm_power_timestamp': load(Path(a['dir']) / 'osm' / 'overpass_power.json')['osm3s'].get(
+                           'timestamp_osm_base')})
+    kept = [r['aoi_id'] for r in rows if not r['dropped']]
+    save(out, {'created_utc': now(), 'source_commit': commit(), 'code_sha256': {c: sha(ROOT / c) for c in CODE},
+               'protocol_sha256': sha(ROOT / PROTOCOL), 'cohort_sha256': sha(NEW / 'cohort.json'),
+               'moss_registry_sha256': sha(MOSS / 'aois.json'), 'inputs': inputs, 'areas': rows, 'kept': kept,
+               'dropped': [r['aoi_id'] for r in rows if r['dropped']], 'enough': len(kept) >= N_MIN})
+    for r in rows:
+        print(r['aoi_id'], 'valid', r['cache_valid_fraction'], r['wp0_valid_fraction'], 'spans', r['eligible_spans'],
+              r['eligible_long'], r['eligible_short'], 'MOSS', (r['moss'] or {}).get('complete'),
+              'labels', bool(r['labels']), 'DROP ' + '; '.join(r['drop_reasons']) if r['dropped'] else '')
+    print('kept', len(kept))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('precheck').add_argument('--out', type=Path, required=True)
+    for c in ('cohort', 'acquire', 'labels', 'moss-registry', 'check'):
+        sub.add_parser(c)
+    sub.add_parser('prepare').add_argument('--aid', default=None)
     args = ap.parse_args()
-    precheck(args.out)
+    if args.cmd == 'precheck':
+        precheck(args.out)
+    elif args.cmd in ('acquire', 'prepare', 'labels'):
+        getattr(use_new(), args.cmd)(args)
+    else:
+        {'cohort': cohort, 'moss-registry': moss_registry, 'check': check}[args.cmd](args)
 
 
 if __name__ == '__main__':

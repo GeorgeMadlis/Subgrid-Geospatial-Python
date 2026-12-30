@@ -58,5 +58,24 @@ class GreedyTests(unittest.TestCase):
         self.assertFalse(rn.wc_ok(wc(valid=0.98)))
 
 
+class Stage1Tests(unittest.TestCase):
+    def test_drop_rule(self):
+        e = {'aoi_id': 'new_01'}
+        spans = [{'way': 1, 'stratum': 'long'}, {'way': 1, 'stratum': 'long'}, {'way': 2, 'stratum': 'short'}]
+        ok = rn.area_check(e, 0.99, 0.99, spans, {'complete': True}, {'positive_px': 5})
+        self.assertFalse(ok['dropped'])
+        self.assertEqual((ok['eligible_spans'], ok['eligible_long'], ok['eligible_short'], ok['eligible_ways']),
+                         (3, 2, 1, 2))
+        bad = rn.area_check(e, 0.97, 0.99, [], {'complete': False}, None)
+        self.assertTrue(bad['dropped'])
+        self.assertEqual(len(bad['drop_reasons']), 3)
+        self.assertEqual(rn.area_check(e, None, 0.9, [], None, {'x': 1})['drop_reasons'][0], 'no feature cache')
+
+    def test_registry_grid(self):
+        r = rn.registry_entry({'aoi_id': 'new_01', 'bounds': [500000.5, 6400000.0, 510000.5, 6410000.0]})
+        self.assertEqual(r['shape'], [1000, 1000])
+        self.assertEqual(r['transform'], [10.0, 0.0, 500000.5, 0.0, -10.0, 6410000.0])
+
+
 if __name__ == '__main__':
     unittest.main()
