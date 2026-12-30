@@ -1,6 +1,6 @@
 # Does the evidence ranking hold on new areas?
 
-**Protocol, draft revision 1, 30 December 2026. Not approved.** Nothing has been selected, acquired, fitted or scored. Where the text says *proposed*, the user decides.
+**Protocol, revision 1, 30 December 2026. Approved by the user the same day, with D1–D7 as proposed.** Nothing had been selected, acquired, fitted or scored at approval. Where the text below says *proposed*, read *approved*.
 
 Follows the [budget-ranking screen](Budget-Ranking.md#freeze-and-stage-1-screen-30-december-2026). On development maps, ranking paths by observed length × mean map value × (1 − road probability), with the skip rule (E), met its gate against the frozen length ranking (F). This protocol tests E on areas never used.
 
