@@ -151,3 +151,50 @@ Any ranking change would alter every earlier comparison scored with the frozen s
 ## Outputs
 
 `runs/budget-ranking-<date>/` holds the reproduction, the freeze, raw flags and path tables per arm and map, and the gate result. Record each run here. Add a case note to the research vault only after the user has reviewed the result.
+
+## Stage 0 run, 30 December 2026
+
+The user approved revision 1 (`daf3f46a…`, merged at `a9f50d2`) and asked for Stage 0.
+
+**Code.** [`subgrid/budget_ranking.py`](../subgrid/budget_ranking.py) and its [tests](../tests/test_budget_ranking.py). It has three commands. `reproduce` is Stage 0. `freeze` and `screen` are Stage 1, built but not run. The nine new tests use synthetic paths and maps, and check that:
+
+- a long weak path loses to a short strong one under E but not under F or F-skip;
+- bridged length raises F but not E;
+- skip admits a shorter path after one that does not fit, and stop does not;
+- D ranks a short bright fragment first and E does not;
+- the road probability discounts every score;
+- the mean map value ignores missing cells, and is 0 when none is finite;
+- each gate condition can fail on its own;
+- the summary works end to end, including the omission of systems and components.
+
+All 279 tests passed.
+
+**Reproduction.** 18:32:53–18:34:29 UTC, exit 0. `reproduce.json` `912fa694787290191f14b8d50389b59cd58ff2d6aeb470b689cb78715afce09a`, 137 input hashes. These include the chain `raw.json` `fb14a204…` and the shared-corridor `raw.json` `7ea16536…`, `fits.json` `fe80dec6…` and the 20 S and U maps.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python -B -u -m subgrid.budget_ranking reproduce --out runs/budget-ranking-20261230/reproduce
+```
+
+F equalled the released flags for every span and map:
+
+| Set | Span–map pairs checked | Against | F candidates / shortlisted, training or G1 | Inner |
+|---|---:|---|---|---|
+| M1, A0 seeds 0–4 | 1,235 | Stage 2 `all` and `primary_stop` | 93 / 76 | 66 / 53 |
+| M2, chain C at ε = 0 | 1,235 | Chain screen C@0, all four flags | 103 / 68 | 78 / 47 |
+| M3, S | 2,130 for S and U together | Shared-corridor flags, all four | 41 / 15 | 75 / 50 |
+| M3, U | | | 47 / 21 | 102 / 71 |
+
+- E, F-skip and D had exactly F's candidates on every map.
+- Their shortlists were computed in memory in order to check the candidates, but were neither counted nor saved.
+- The pooled gap between candidates and shortlisted spans in M2 and M3 is 174, as the protocol states.
+- No outer map was opened.
+
+**How the code reads the protocol.**
+
+- **Mean value.** *m̄* is sampled every 10 m from 5 m along each observed piece, or at the midpoint of a piece shorter than 10 m.
+- **Ties.** Paths with equal scores keep their path order, as `jepa_compare.rank_paths` does.
+- **Stability.** Omission units are training line systems and inner components, taken from the Stage 2 rows as in the chain screen.
+- **Reference class.** Classes for shortlisted paths come from `moss_las_eval.seg_truth`.
+
+**Next.** The freeze, which needs the user's approval (D6). This record changes the protocol file, so `freeze` will record it as no longer equal to the approved hash. The text above this section is unchanged.
