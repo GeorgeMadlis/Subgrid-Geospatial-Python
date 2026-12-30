@@ -171,7 +171,7 @@ The user asked for `prepare` only. Code at `ae6831b` (`subgrid/never_found.py`, 
 Exit 0. `prepare.json` `ad3cdda94e562d4f45d725fa7c3418f80ecd0447454276db02a32d96b3a0a6e1`; it holds the hashes of every input and output. Full hashes of the inputs pinned above by prefix: `spans.csv` `079b3eb85a6aeab60890b240ef6f5079755c0a9e6a2938432857af5f155b8ad0`, `score.json` `8f7bb96177c2ad8aead35d31aed8764cd61fab701ab61e51ae1b894930724f26`. It read the WP0 manifest `e71acba2…`, the refit record `a4763339…`, the registry `20942bc1…`, and the 14 caches (`valid` only), OSM files and WorldCover rasters. The guard raised nothing: no Sentinel-2 band, feature file or model map was opened.
 
 - **Counts.** As expected: G1 131 never found of 151 eligible, G2 42 of 96. 14 areas.
-- **Backgrounds.** 2,076 copies kept, 25–208 per area. No never-found span in G1 or G2 is not assessed, so the stop rule is not met.
+- **Backgrounds.** 976 copies kept of 1,482 tried (247 spans × 6 offsets), 25–208 per area. No never-found span in G1 or G2 is not assessed, so the stop rule is not met. *Corrected 30 December 2026: this line first said 2,076. `prepare.json` `copies_kept.total`, the sum of `areas.csv` and the `kept` rows of `backgrounds.csv` all give 976. The range and the stop-rule result were right.*
 
 | Never-found spans | G1 (131) | G2 (42) |
 |---|---:|---:|
@@ -184,3 +184,22 @@ Exit 0. `prepare.json` `ad3cdda94e562d4f45d725fa7c3418f80ecd0447454276db02a32d96
 - **Photo sample.** 20 locations, ten per group, in `photo_sample.csv`. G1 draws mostly from `dev_19` and `dev_01`, which hold most of its spans.
 
 This record changes this file after `prepare`, so `freeze` will record the protocol as changed since `prepare` and no longer equal to the approved hash. The protocol text above it is unchanged. The user's map review and orthophoto check (`tasks/never-found-photo-check.csv`) come next. `freeze` and `measure` have not run.
+
+## Review of the prepare outputs, 30 December 2026
+
+Claude Code checked a progress review written by Codex against the saved `prepare` outputs. It read only `settings.csv`, `areas.csv`, `backgrounds.csv`, `photo_sample.csv`, `prepare.json` and four figures. It opened no image, feature file or model map and ran no command of `never_found`.
+
+- **Correction.** The background count above was wrong. See the dated note on that line.
+
+**Observation, calculated after `prepare` and not in the protocol: the settings split is mostly a base rate.** Never-found spans by setting, from `settings.csv`:
+
+| Group | Shared | Single |
+|---|---:|---:|
+| G1 | 100 of 112 (89%) | 31 of 39 (79%) |
+| G2 | 1 of 9 (11%) | 41 of 87 (47%) |
+
+- Shared corridors make up 74% of eligible G1 spans and 76% of never-found ones. "100 of 131 never-found G1 spans are shared" mostly says where shared corridors are.
+- Within G1, single spans are missed nearly as often as shared ones. In G2, the nine shared spans (one system) were mostly found.
+- **Interpretation.** Group and setting stay confounded. Before measurement, these counts give no reason to expect that sharing a corridor by itself explains the misses. Questions 1–3 by setting remain the test. The G2 shared cell (one never-found span) cannot be answered.
+- **Map pre-check, not the user's review.** `dev_01`, `dev_13`, `dev_19` and `dev_25` were viewed. Lines within 100 m in one clearing are drawn as shared, and parallel lines further apart as single, as the rule says. Backgrounds lie away from mapped power ways. Many short never-found spans in `dev_01` sit beside a substation, which may be a different setting from a long shared corridor. Each area fills about a third of its figure, because the axes include mapped lines outside the area.
+- **Photo record.** `tasks/never-found-photo-check.csv` was copied from the template with the answer columns blank. An added `xgis_link` column opens the Maa- ja Ruumiamet map at each span's supports, padded by 150 m. `freeze` reads the record by column name and ignores the extra column. Switch the map to the orthophoto layer and record its year.
