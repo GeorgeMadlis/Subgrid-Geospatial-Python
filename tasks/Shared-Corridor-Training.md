@@ -1,0 +1,172 @@
+# Does training on shared corridors strengthen the G1 responses?
+
+**Protocol, draft revision 1, 30 December 2026. Not approved.** Nothing has been fitted or scored. Where the text says *proposed*, the user decides.
+
+Follows the [never-found study](Never-Found-Spans.md), whose case note supports "adding line systems with shared corridors to training, before trying a new encoder for G1".
+
+## Question
+
+G1 is training component 1 (`dev_01`, `dev_04`, `dev_05`, `dev_19`). In G1, 131 of 151 eligible spans were never candidates. A0 ranks them above background, but weakly: the median weakest peak is 0.15. The fold-0 model that predicted G1 trained on 34 eligible spans, 4 of them in shared corridors. 112 of G1's spans are shared.
+
+If the fold-0 fit also trains on spent test areas that contain shared corridors, do G1 responses rise? Do they rise more than when the fit adds the same number of positive cells from single-line areas? The control separates *seeing the setting* from *having more training data*.
+
+## What is known
+
+- **Never-found answers for G1.** Q1 image: yes, 0.78 / 0.75. Q2 baseline map: yes, 0.73, in 5 of 5 seeds. Q3 off axis: no, but unstable. By setting, G1 shared gives Q1 yes and Q2 yes.
+- **Leaky archived maps.** These maps responded more strongly in G1 areas: the strong share was 1.00 against 0.60 in `dev_05`, and 0.36 against 0.11 in `dev_01`. They had trained on parts of the same system and on more areas. This is consistent with missing training examples but does not show it.
+- **Fold 0 is small in every respect.** 154,548 samples from 12 areas. It holds about 10,000 positive cells, 34 eligible spans and 4 shared spans. Folds 1–3 trained on 166–185 eligible spans, 112–116 of them shared. A gain from any added data is therefore likely. That is why the control is needed.
+- **Refit noise.** Across A0 seeds 1–4, one arm's span counts varied by 3–7.
+- **No unused development area.** Every qualifying Estonian window has been used under the current exclusion. Additions can come only from spent test areas, and any result here is on reused evaluation areas.
+
+## The pool of added areas
+
+WP0 links all 57 areas with OSM snapshots (`split_manifest.json` `e71acba2…`). An area may be added only if its component holds no development area:
+
+- **Excluded, component 1.** `test_v5_03` and `fresh_v7_02` belong to G1 itself.
+- **Excluded, component 0.** `test_se_01`, `_04`, `_07`, `_08`, `_10` and `fresh_hv_04` are linked to the outer area `alutaguse`.
+- **Excluded, no feature cache.** `test_se_02`, `_03`, `_05`, `_06`, `_09` have no 218-feature cache. They are 5 km² each and hold 22 eligible spans between them.
+- **Remaining.** 15 areas of 10 × 10 km, cached in the same 218 features with identical names: `fresh_hv_01`–`03` and `_06`–`_09`, `fresh_v7_01` and `_03`–`_06`, and `test_v5_01`, `_02`, `_04`.
+
+**Label-only counts made while drafting.** These were counted on 30 December, before this draft was written, with `jepa_wp0.eligible_spans` and `never_found.corridor`. They read OSM, the 2025 validity mask and the cached `yP` target. They read no map, fit or score. The same rules reproduce the development counts: 112 shared spans in `dev_01`, `dev_04` and `dev_19`, and 4 in `dev_25`. Stage 0 recomputes everything in code and stops on any difference.
+
+| Area | Eligible ≥110 kV spans | Shared | Ways with spans | Positive cells (`yP`) |
+|---|---:|---:|---:|---:|
+| `fresh_v7_01` | 138 | 67 | 10 | 14,364 |
+| `test_v5_02` | 42 | 19 | 1 | 6,691 |
+| `fresh_v7_04` | 43 | 18 | 1 | 3,172 |
+| `test_v5_04` | 42 | 12 | 2 | 4,052 |
+| `fresh_hv_06`, `fresh_v7_06` | 40, 47 | 1, 1 | 2, 3 | 3,466, 3,352 |
+| 9 other areas | 23–66 each, 356 in all | 0 | 1–3 | 3,033–8,868 |
+
+The thresholds in D1 and D2 were chosen after these counts were seen. No model output on G1 has been seen under any added-area fit.
+
+## The arms
+
+All arms keep the P_v4 recipe of the [refit](PV4-Refit.md): 218 features, the broad v3 power target, all positives, `linear_v4.hgb(seed)`, and seeds 0–4 for both sample and model as in Stage 2. Only the fit areas change.
+
+| Arm | Fold-0 fit areas | Added positives | Added eligible spans (shared) |
+|---|---|---:|---:|
+| A0 | The 12 fold-0 areas; archived maps, seeds 0–4 | 0 | 0 |
+| S, shared | The 12 + `fresh_v7_01`, `fresh_v7_04`, `test_v5_02`, `test_v5_04` | 28,279 | 265 (116) |
+| U, single control | The 12 + `fresh_hv_02`, `_03`, `_07`, `_08`, `fresh_v7_03`, `_05`, `test_v5_01` | 28,341 | 278 (0) |
+| S−*k* | S without added area *k*, for each of the 4 | | |
+
+**D1, which areas are shared.**
+- *Proposed.* S takes every pool area with at least 10 shared eligible spans. U draws only from areas with none. `fresh_hv_06` and `fresh_v7_06`, with one shared span each, enter neither arm.
+- *Alternative.* Put every area with any shared span in S. That adds two areas with almost no shared spans.
+
+**D2, matching the control.**
+- *Proposed.* U is the subset of the nine single-line areas whose total positive cells are closest to S's. Ties go to fewer areas, then to the first sorted list. This gives the seven areas above, 62 cells from S, with 13 more eligible spans.
+- *Proposed.* Each arm adds the same 48,000 negatives in total, divided equally among its areas: 12,000 per area in S, 6,857 per area in U. The 12 development areas keep 12,000 each. Without this, U would add 84,000 negatives to S's 48,000.
+- *Alternative.* Keep 12,000 negatives per added area and report the imbalance.
+
+**D3, whole areas.**
+- *Proposed.* Use each added area whole, with the same per-area sampling rule. No crop is chosen around the shared spans.
+- *Note.* An added area is 19 times the size of a development area, so its negatives are sampled far more sparsely.
+
+## Measures
+
+**Spans.** The 151 G1 spans, as 112 shared and 39 single by the never-found setting rule. The 131 never-found spans are reported, but never decide, because they were selected for weak results in these maps.
+
+**Peak.** The never-found Q2 quantity is the weakest of three peaks, at both supports and the midpoint. Each peak is `ridge_response.position_peaks` over a 40 m disc, on the fold-0 map of an arm and seed.
+
+**Primary, per seed *s*.** *d*ₛ(X − Y) is the median over the 112 shared spans of the paired difference peak_X − peak_Y. *D* is the mean of the five *d*ₛ.
+
+**Secondary**, each arm and seed:
+
+- the same differences on the 39 single spans and on the 131 never-found spans;
+- the share of spans with all three positions ≥ 0.4, and ≥ 0.6;
+- the never-found Q2 AUC against the frozen background copies (`freeze.json` `9a52c1b4…`);
+- G1 candidates and spans shortlisted at the primary stop, from `jepa_compare.score_map` unchanged. The budget applies per area, so only component 1 changes, and the other areas keep their A0 maps;
+- off-power km and bridges in the G1 shortlist.
+
+**Inner validation, harm check.** The final fit on the 16 training areas, plus S or U, predicts the eight inner areas. The check counts inner spans shortlisted and candidates, per seed, against A0 (`482b8a23…` and seeds 1–4 from Stage 2).
+
+## Decision
+
+**D4. The readings are fixed in advance. The first that applies is recorded.**
+
+| Reading | Conditions (*proposed*) |
+|---|---|
+| **1. Setting effect** | *D*(S − U) ≥ +0.10; *d*ₛ(S − U) > 0 in at least 4 of 5 seeds; *D*(S−*k* − U) ≥ +0.05 for each *k*; and *D*(S − A0) ≥ +0.10 |
+| **2. Amount, not setting** | *D*(U − A0) ≥ +0.10 in at least 4 of 5 seeds, and *D*(S − U) < +0.05 |
+| **3. Training coverage weakened** | *D*(S − A0) < +0.05 and *D*(U − A0) < +0.05 |
+| **4. Unclear** | Anything else |
+
+- Reading 1 is qualified as *specific to the setting* if *D*(S − U) on the 39 single spans is at least 0.05 below the shared value, and *general* otherwise.
+- Reading 3 is the case named in the case note's "What would change this conclusion".
+- The scale is calibrated against the never-found medians. The weakest peak is 0.15 for never-found G1 spans, 0.63 for found ones, and extraction starts at 0.4. A shift of 0.10 is about a fifth of the gap.
+
+**D5, what would justify changing the training set.** The change is recommended for a test on new areas only if reading 1 or 2 holds and all of these do:
+
+1. G1 spans shortlisted, summed over seeds 0–4, are at least +10 above A0. For reading 1 they are also at least +5 above U.
+2. The inner shortlisted sum for the recommended arm is at least A0's.
+3. Off-power km in the G1 shortlist rises by no more than 25%.
+
+A recommendation names the arm the data support: S under reading 1, S and U together under reading 2. It is not a result: all evaluation areas here are reused.
+
+## Stages
+
+```mermaid
+flowchart TD
+  A["0. Build and check<br/>pool, arms, labels; reproduce A0 fold 0 and final fit"] --> B{"User approves<br/>freeze"}
+  B --> C["1. Fit and measure, once<br/>S, U, S−k on fold 0; S, U on the final fit; seeds 0-4"]
+  C --> D["Reading 1-4, and D5"]
+  D -->|D5 not met| E["Stop. Record"]
+  D -->|D5 met| F["2. Test on new areas<br/>separate protocol"]
+```
+
+### Stage 0: build and check
+
+- **Code and tests.**
+  - A new module that loads added areas from their own caches and adds them to a fit's areas, with the D2 negative rule.
+  - Unit tests on synthetic items check: the negative split; that no added area can be predicted or scored; the subset rule in D2; the reading rules in D4, each condition failing on its own; and the D5 rule.
+- **Pool checks. Stop on any failure.**
+  - The WP0 components and exclusions recompute as above.
+  - Each added area's span, shared-span and positive counts recompute as in the table.
+  - The feature names equal the development caches'. No feature column is entirely missing in an added area.
+  - `yP` in each added cache equals the v3 target recomputed from that area's OSM snapshot.
+  - No added area intersects, within 1 km, any training, inner or outer area.
+- **Reproduction.** With no added areas, the new code must give the seed-0 fold-0 unit (`fca781bc…`) and the inner map (`482b8a23…`) bit-identically.
+- **Descriptive, read before the freeze.** Per-feature medians of the added areas against the 12 fold-0 areas. These are reported as a check of distribution shift, with no stop rule. They read no G1 map.
+- **Data.** Open no outer map, and fit nothing on the pool beyond the reproduction.
+
+### Stage 1: fit and measure, once
+
+- **Fits.**
+  - Fold 0: S and U, seeds 0–4, 10 fits.
+  - Fold 0: S−*k*, 4 × 5 = 20 fits.
+  - Final fit: S and U, seeds 0–4, 10 fits.
+  - 40 fits in all. Fold-0 fits have about 230,000 samples, so the estimate is 1.5–2 hours.
+- **Order.** Save every map with its hash. Then save the raw peaks and `score_map` results for every arm and seed. Only then compute any difference or reading.
+- **D6, scope.**
+  - *Proposed.* Fold 0 and the final fit only. Folds 1–3 already train on G1's shared spans, so adding areas there asks a different question.
+  - *Proposed.* S−*k* only for S. U's stability is read from seed agreement.
+
+### Stage 2: new areas
+
+A test of any recommended training set needs areas never used for development or testing. Every qualifying Estonian window has been used under the current exclusion, so this needs a new geography or a changed exclusion rule. That choice, open since the [chain protocol](Chain-Significance.md#stage-3-new-areas), belongs to a separate protocol.
+
+## Running once
+
+- Freeze the code, this file, the input hashes, the pool record and the reproduction before Stage 1.
+- Stage 1 creates its marker with an exclusive file operation. A second run is refused.
+- **D7.** The user approves the freeze, Stage 1 and any test as separate steps. *Proposed*, as for earlier studies.
+
+## Expectation, recorded in advance
+
+Fold 0 is small, so S − A0 is likely positive on G1. U adds as many positives from single lines and may help almost as much, so *D*(S − U) may fall below +0.10. The likeliest readings are 1 qualified as *general*, or 2. Reading 3 would be a surprise.
+
+## Limits
+
+- **Reused areas.** G1 and inner have been examined many times. The result can direct the next step, but cannot show that a training set improves detection.
+- **One cluster.** G1 is one linked cluster, so its 151 spans are not independent.
+- **One dominant area.** `fresh_v7_01` supplies 67 of S's 116 shared spans and half its positives. Its 10 ways may converge on a substation rather than run in parallel. S−*k* shows whether the reading depends on it, but cannot say why.
+- **Corridor rule.** The setting rule disagreed with the orthophoto at 5 of 20 sampled development spans. The pool's shared spans have not been checked on imagery.
+- **Different acquisitions.** The pool caches were built later, for the v6 and v7 tests, from 10 × 10 km acquisitions. Any shift in their feature distributions enters both S and U, but may not do so equally.
+- **More than the setting differs.** Matching on positives and negatives does not match line density, land cover or voltage. U has more areas and ways than S.
+- **Weak reference.** OSM is the only reference, and the peak measure ranks responses rather than detecting lines.
+
+## Outputs
+
+`runs/shared-corridor-training-<date>/` holds the pool record, the reproduction check, the freeze record, every map with its hash, raw peaks and `score_map` results, and the readings. Record each run here. Add a case note to the research vault only after the user has reviewed the result.
