@@ -287,3 +287,43 @@ MOSS was complete in every area:
 **Observation.** new_03 has all its 26 spans on one way, and new_04 has all its 25 on two. Those areas each contribute effectively one line system.
 
 **Next.** Stage 2: the A0 and U final fits, seeds 0–4, and the new-area maps, with the bit-identity checks of the seed-0 inner maps. Then the user approves the freeze before scoring.
+
+## Stage 2 record, 31 December 2026
+
+**Run.** `python -m subgrid.ranking_new_areas fit`, 22:44–23:08 UTC on 30 December, with `OMP_NUM_THREADS=4` and `OPENBLAS_NUM_THREADS=4` as in the shared-corridor run. Inputs:
+
+- the Stage 1 record (`bedd8e7d…`), with every new feature cache checked against it;
+- the shared-corridor pool and `fits.json` (`fe80dec6…`), through that study's input checks, 128 hashes in all.
+
+Output `fits/fits.json`, SHA-256 `e2f2a2c0397d20961d868b729dde678b5f5f5e6d54126d188a6469e31887dd01`.
+
+**Fits.** The shared-corridor code's sampling (`matrix`, `dev_source`, `added_source`) and `linear_v4.hgb(seed)`, unchanged; all 218 columns; 200 iterations each.
+
+- **N1, A0:** the 16 training areas, 219,053 samples (27,053 positive).
+- **N3, U:** the same areas plus the 7 U pool areas sharing 48,000 negatives, 295,394 samples (55,394 positive).
+
+**Reproduction.** Before any new area was predicted, each fit's 8 inner maps were compared with the archived ones:
+
+- A0 seed 0 with the refit inner map (`482b8a23…`), and seeds 1–4 with the Stage 2 temporal fits;
+- U with the shared-corridor run's `final_U_s<seed>` maps.
+
+All 10 were bit-identical. The protocol required this for seed 0 only.
+
+**New-area maps.** In every map the finite cells are exactly each area's valid cells.
+
+| Map | SHA-256 |
+|---|---|
+| N1_A0_s0 | `3285ea9a08af1c679d256b3167575033718d23a8ee34dcafd7472a8f8d5228e4` |
+| N1_A0_s1 | `7c04a44d87b200b36a075d47c7678e4c05334d8ac9a86316955b139720d6d96d` |
+| N1_A0_s2 | `9bac704af436feaffd2f22a576cac32f10c3542adcdac19a9927cf9b72b01d1b` |
+| N1_A0_s3 | `397fa6d8887b53d917a8ea83c259ad438be0aec22adce03c5f47bd1200b3c553` |
+| N1_A0_s4 | `30fe508858f8936ca0923b277d6b57724e4fc16e8d2d1d0b153ff5e754cd185a` |
+| N3_U_s0 | `cfe4f73609d0182c9566f340e70a9eb79cffc773b3b5f7aa41f47d4b92d3694b` |
+| N3_U_s1 | `da13b6d089d62a229ddf8c4edfbe7691129f60ecc60f1ad971e4cee565631b2d` |
+| N3_U_s2 | `81545b60ab59e298cadb1bd70a9c2d6d27cd367f7c06e69b6625bd6490f73b12` |
+| N3_U_s3 | `d8b1d00519dfaccc40a5f3aca1e2d21f7fdda7e1cff6af72aa1da661c57e56cd` |
+| N3_U_s4 | `6ed3a51b88c5825873bcdc86aec4fe314fec40439fd2026ab19dfc314f44e5f3` |
+
+N2 (the chain arm C at ε = 0) needs no fit; it is built from the N1 maps at scoring. No map has been extracted, ranked or scored, and no map value was looked at.
+
+**Next.** Stage 3 needs its scoring and freeze code, written and tested before the freeze. The user then approves the freeze and the single scoring run.
