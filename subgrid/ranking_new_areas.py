@@ -11,13 +11,22 @@ Commands (run from the repository root)
                         fallback) pointed at runs/ranking-new-areas-20261230/new: Sentinel-2 2020-2025, WorldCover,
                         OSM power and transport, ETAK and OSM linear references; P_v4 feature caches; v4 LAS labels.
   moss-registry         Stage 1. moss/aois.json: the new areas' 10 m grids, for moss_las_run on the Mac mini.
+  replace-border --precheck DIR
+                        Stage 1 correction. The first cohort held two windows outside Estonia (no border test at
+                        Stage 0). Keeps the cohort areas that the border-tested pre-check in DIR also selects, adds
+                        its other windows as new_09, new_10, ..., keeps the first cohort, MOSS registry and label
+                        summary as *_original.json, and writes cohort_replacements.json for acquisition.
+  acquire | labels --replacements
+                        Stage 1. As above, for the replacement areas only.
   check                 Stage 1. Valid fraction, cell counts, eligible spans, MOSS completeness and label counts per
                         area, and the drop rule. Nothing is extracted, ranked or scored.
 
 D1: windows 10 x 10 km centred every 2 km along OSM lines >= 110 kV, >= 6 km of >= 35 kV line inside, WorldCover tree
 0.25-0.85, water < 0.10, valid > 0.98; >= 10 km from every used area and from each other; no >= 110 kV way sharing a
 way ID, normalised name or end node (<= 1 m) with any >= 35 kV way of a fit area (the 16 WP0 training areas and the
-7 U pool areas). D2: 8 windows, greedy in a shuffled order with seed 20261230; at least 6, or stop.
+7 U pool areas); and lie >= 99% inside Estonia's OSM national boundary (relation 79510, 30 December 2026 snapshot;
+the boundary includes territorial waters). The border test was added after Stage 0 and is applied to the candidates in
+the seeded order, so the order of the other candidates is unchanged. D2: 8 windows, greedy in a shuffled order with seed 20261230; at least 6, or stop.
 """
 from __future__ import annotations
 
@@ -54,6 +63,9 @@ OSM_DIR = ROOT / 'data' / 'raw' / 'osm-linear-new-20261230'
 SPLIT = 'new_rank'
 MOSS_CHECKPOINT_SHA256 = '9554c8abe4c6fd8078c08218bb97b5feb38f31070052505cc8fce1899d381f34'
 MIN_VALID = 0.98
+ESTONIA = ROOT / 'data' / 'raw' / 'osm-estonia-boundary-20261230' / 'boundary.json'
+MIN_INSIDE = 0.99
+FIRST_NEW_ID = 9
 
 
 def require(ok, message):
@@ -97,6 +109,23 @@ def excluded(g, lines, tree, fit_index):
         if why:
             return why, line['id']
     return None
+
+
+def estonia():
+    """Estonia's national boundary (outer rings of the OSM relation) in EPSG:3301."""
+    from shapely.geometry import LineString
+    from shapely.ops import polygonize, unary_union
+    from subgrid.corridor_data import TO_M
+    rel = load(ESTONIA)['elements']
+    require(len(rel) == 1 and rel[0]['id'] == 79510, 'Expected the single Estonia relation 79510')
+    rings = [LineString([TO_M(p['lon'], p['lat']) for p in m['geometry']]) for m in rel[0]['members']
+             if m['type'] == 'way' and m['role'] == 'outer']
+    return unary_union(list(polygonize(unary_union(rings))))
+
+
+def inside_fraction(bounds, country):
+    g = box(*bounds)
+    return round(g.intersection(country).area / g.area, 4)
 
 
 def wc_ok(wc):
@@ -172,6 +201,14 @@ def precheck(out):
             cands.append({'bounds': b, 'cx': round(p.x, 1), 'cy': round(p.y, 1), 'centre_way': line['id'], **info})
     rng = np.random.default_rng(SEED)
     rng.shuffle(cands)
+    country, inside = estonia(), []
+    for c in cands:
+        c['inside_estonia'] = inside_fraction(c['bounds'], country)
+        if c['inside_estonia'] >= MIN_INSIDE:
+            inside.append(c)
+        else:
+            reasons['outside_estonia'] = reasons.get('outside_estonia', 0) + 1
+    cands = inside
     errors, seen = [], {}
 
     def wc_of(b):
@@ -207,9 +244,9 @@ def precheck(out):
         'created_utc': now(), 'source_commit': commit(), 'code_sha256': {c: sha(ROOT / c) for c in CODE},
         'protocol_sha256': sha(ROOT / PROTOCOL),
         'protocol_matches_approved_revision': sha(ROOT / PROTOCOL) == APPROVED_PROTOCOL_SHA256,
-        'lines_sha256': sha(LINES), 'used_registries': {f: sha(ROOT / f) for f in USED}, 'wp0_sha256': sha(ROOT / WP0),
+        'lines_sha256': sha(LINES), 'estonia_boundary_sha256': sha(ESTONIA), 'used_registries': {f: sha(ROOT / f) for f in USED}, 'wp0_sha256': sha(ROOT / WP0),
         'criteria': {'size_m': SIZE, 'step_m': STEP_M, 'min_distance_m': MIN_DISTANCE_M, 'min_line_m': MIN_LINE_M,
-                     'worldcover': WC, 'seed': SEED, 'n': N, 'n_min': N_MIN,
+                     'worldcover': WC, 'seed': SEED, 'min_inside_estonia': MIN_INSIDE, 'n': N, 'n_min': N_MIN,
                      'exclusion': 'way ID, normalised name or end node (<= 1 m) of any >= 35 kV way intersecting a '
                                   'fit area', 'fit_areas': fit_names},
         'audit': {'used_areas': len(used), 'fit_ways': len(fit_index.ids), 'fit_names': len(fit_index.names),
@@ -308,12 +345,56 @@ def moss_status(aid, registry):
             'complete': bool(hashes_ok and grid_ok and finite == 1.0 and inf['checkpoint_sha256'] == MOSS_CHECKPOINT_SHA256)}
 
 
+def label_counts(y, cls):
+    from subgrid.linear_v4_data import CLASSES
+    return {'positive_px': int((y == 1).sum()), 'ignore_px': int((y == -1).sum()),
+            'positive_by_class_px': {CLASSES[c]: int((cls == c).sum()) for c in CLASSES}}
+
+
+def replaced_cohort(first, selection):
+    """Keep first-cohort areas that the border-tested selection also holds; add its other windows as new ids."""
+    chosen = {tuple(c['bounds']) for c in selection}
+    kept = [e for e in first if tuple(e['bounds']) in chosen]
+    dropped = [e for e in first if tuple(e['bounds']) not in chosen]
+    have = {tuple(e['bounds']) for e in first}
+    added = [dict(c, aoi_id=f'new_{FIRST_NEW_ID + k:02d}', split=SPLIT, replaces_window_id=c['window_id'])
+             for k, c in enumerate(c for c in selection if tuple(c['bounds']) not in have)]
+    return kept + added, dropped, added
+
+
+def replace_border(args):
+    import shutil
+    pre_path = args.precheck / 'precheck.json'
+    pre = load(pre_path)
+    require(pre['criteria'].get('min_inside_estonia') == MIN_INSIDE, 'The pre-check has no border test')
+    require(pre['enough'] and len(pre['selection']) == N, 'The border-tested pre-check did not select 8 windows')
+    for f in (NEW / 'cohort.json', MOSS / 'aois.json', NEW / 'labels' / 'labels_summary.json'):
+        o = f.with_name(f.stem + '_original.json')
+        require(not o.exists(), f'{o} exists')
+        shutil.copy2(f, o)
+    first = load(NEW / 'cohort_original.json')
+    aois, dropped, added = replaced_cohort(first['aois'], pre['selection'])
+    country = estonia()
+    record = {'utc': now(), 'source_commit': commit(), 'precheck': str(pre_path.relative_to(ROOT)),
+              'precheck_sha256': sha(pre_path), 'first_cohort_sha256': sha(NEW / 'cohort_original.json'),
+              'estonia_boundary_sha256': sha(ESTONIA),
+              'dropped': {e['aoi_id']: inside_fraction(e['bounds'], country) for e in dropped},
+              'added': [e['aoi_id'] for e in added],
+              'reason': 'D1 requires Estonian windows; the Stage 0 pre-check had no border test. '
+                        'Approved by the user on 30 December 2026.'}
+    save(NEW / 'cohort.json', dict(first, aois=aois, replacements=[record]))
+    save(NEW / 'cohort_replacements.json', dict(first, aois=added, note='Replacement areas only, for acquisition.'))
+    (MOSS / 'aois.json').unlink()
+    moss_registry(None)
+    (NEW / 'labels' / 'labels_summary.json').unlink()
+    print('dropped', record['dropped'], 'added', [(e['aoi_id'], e['bounds']) for e in added])
+
+
 def check(_):
     from subgrid import jepa_wp0 as w0
     out = RUN / 'stage1.json'
     require(not out.exists(), f'{out} exists')
     reg = {a['aoi_id']: a for a in load(MOSS / 'aois.json')['aois']}
-    summary = load(NEW / 'labels' / 'labels_summary.json')['aois'] if (NEW / 'labels' / 'labels_summary.json').exists() else {}
     rows, inputs = [], {}
     for e in load(NEW / 'cohort.json')['aois']:
         aid, a = e['aoi_id'], reg[e['aoi_id']]
@@ -327,9 +408,11 @@ def check(_):
         valid, _ = w0.valid_mask(a)
         spans = w0.eligible_spans(a, w0.osm(a), valid)
         lp = NEW / 'labels' / f'{aid}.npz'
-        labels = summary.get(aid) if lp.exists() else None
+        labels = None
         if lp.exists():
             inputs[str(lp.relative_to(ROOT))] = sha(lp)
+            with np.load(lp) as z:
+                labels = label_counts(z['y'], z['cls'])
         for f in ('osm/overpass_power.json', 's2.tif', 'SCL.tif', 's2_multiyear.npz', 'manifest.json'):
             inputs[f'runs/ranking-new-areas-20261230/new/aois/{aid}/{f}'] = sha(Path(a['dir']) / f)
         rows.append(area_check(e, cache_valid, round(float(valid.mean()), 6), spans, moss_status(aid, a), labels)
@@ -352,16 +435,22 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('precheck').add_argument('--out', type=Path, required=True)
-    for c in ('cohort', 'acquire', 'labels', 'moss-registry', 'check'):
+    for c in ('cohort', 'moss-registry', 'check'):
         sub.add_parser(c)
+    for c in ('acquire', 'labels'):
+        sub.add_parser(c).add_argument('--replacements', action='store_true')
     sub.add_parser('prepare').add_argument('--aid', default=None)
+    sub.add_parser('replace-border').add_argument('--precheck', type=Path, required=True)
     args = ap.parse_args()
     if args.cmd == 'precheck':
         precheck(args.out)
     elif args.cmd in ('acquire', 'prepare', 'labels'):
-        getattr(use_new(), args.cmd)(args)
+        phd = use_new()
+        if getattr(args, 'replacements', False):
+            phd.COHORT = NEW / 'cohort_replacements.json'
+        getattr(phd, args.cmd)(args)
     else:
-        {'cohort': cohort, 'moss-registry': moss_registry, 'check': check}[args.cmd](args)
+        {'cohort': cohort, 'moss-registry': moss_registry, 'check': check, 'replace-border': replace_border}[args.cmd](args)
 
 
 if __name__ == '__main__':
