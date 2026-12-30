@@ -165,3 +165,54 @@ flowchart TD
 ## Outputs
 
 `runs/ranking-new-areas-<date>/` holds the pre-check, selection, acquisition records, map hashes, freeze, raw flags and path tables, the verdict, the audit sample and the audit record. Record each run here. Add a case note to the research vault only after the user has reviewed the result.
+
+## Stage 0 record, 30 December 2026
+
+**Run.** `python -m subgrid.ranking_new_areas precheck --out runs/ranking-new-areas-20261230/precheck`, 19:02:01–19:02:33 UTC, on the approved protocol (`da91bbe2…`; `precheck.json` confirms the match). Inputs:
+
+- the 2026-12-08 line snapshot;
+- the boxes of 59 used areas from 7 registries (the 4 earlier registries, both v6 cohorts and the v7 cohort);
+- the WP0 split manifest;
+- WorldCover fractions.
+
+No imagery was read. Output `precheck.json`, SHA-256 `2bdfa2df84f01ef4982ce33769691b91bb9ee1b24c22e12a7a60f5f036e0f5ad`. Code: `subgrid/ranking_new_areas.py`, with 5 synthetic tests.
+
+**Exclusion set.** The 23 fit areas (16 WP0 training areas and 7 U pool areas) touch 104 ways of ≥ 35 kV carrying 30 distinct normalised names.
+
+**Window centres.** Of the 2,008 window centres placed every 2 km along ≥ 110 kV lines:
+
+- 1,890 lay within 10 km of a used area;
+- 39 were excluded by line: 13 by way ID, 22 by name, 4 by end node;
+- none of the rest had less than 6 km of ≥ 35 kV line;
+- 79 qualified.
+
+**Capacity.** Walking the 79 in the seeded order (seed 20261230) and keeping windows ≥ 10 km from those already kept, 12 spaced windows pass WorldCover. This is the greedy count in that order, not the largest possible set. No WorldCover read failed.
+
+**Selection (D2).** The first 8 such windows, after 15 WorldCover checks. 8 ≥ 6, so D2 is met. Every window carries a 330 kV line; seven also carry 110 kV lines.
+
+| Window | Bounds (EPSG:3301, m) | kV | Line in window (km) | Tree | Water | Nearest used area (km) | Earlier areas sharing a ≥ 110 kV line (match) |
+|---|---|---|---|---|---|---|---|
+| new_01 | 605318, 6381670, 615318, 6391670 | 330 | 13.0 | 0.69 | 0.010 | fresh_hv_04 (12.9) | fresh_hv_04 (way ID) |
+| new_02 | 716871, 6563810, 726871, 6573810 | 330 | 23.7 | 0.77 | 0.063 | alutaguse (12.2) | alutaguse (way ID, end node); test_se_07, test_se_10 (name) |
+| new_03 | 577806, 6462673, 587806, 6472673 | 110, 330 | 11.8 | 0.58 | 0.001 | fresh_hv_09 (10.8) | fresh_hv_09 (way ID) |
+| new_04 | 493998, 6485034, 503998, 6495034 | 110, 330 | 13.7 | 0.49 | 0.001 | dev_10 (10.9) | dev_10 (way ID, end node); parnu (name) |
+| new_05 | 654917, 6506267, 664917, 6516267 | 110, 330 | 24.8 | 0.48 | 0.001 | dev_16 (13.7) | fresh_v7_02 (way ID, end node); test_se_04, test_se_10 (way ID) |
+| new_06 | 511765, 6547769, 521765, 6557769 | 110, 330 | 42.9 | 0.60 | 0.002 | dev_03 (10.1) | dev_13 (name) |
+| new_07 | 589436, 6525219, 599436, 6535219 | 110, 330 | 27.9 | 0.49 | 0.002 | fresh_hv_06 (11.3) | dev_16 (way ID); fresh_hv_06 (end node) |
+| new_08 | 543595, 6487173, 553595, 6497173 | 110, 330 | 46.3 | 0.57 | 0.002 | parnu (10.3) | fresh_hv_05 (way ID, end node) |
+
+Valid fraction is 1.0 in every window. Line names per window are in `precheck.json`.
+
+**Observations.**
+
+- **No fit area shares a line with a selected window.** This is the D1 rule, and the table confirms it.
+- **Every window shares a line with some earlier area.** The earlier areas involved are:
+  - inner (dev_10, dev_13, parnu);
+  - outer (alutaguse, dev_16);
+  - v6 and v7 test areas outside the U pool (fresh_hv_04, _05, _06, _09, fresh_v7_02);
+  - earlier test areas (test_se_04, _07, _10).
+
+  The Limits section anticipated this.
+- **All windows lie 10–14 km from a used area.** They sit at the edge of the distance rule.
+
+**Next.** D7: the user approves this selection before any acquisition. Nothing has been acquired.
