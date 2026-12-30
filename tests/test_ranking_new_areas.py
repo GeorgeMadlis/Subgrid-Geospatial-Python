@@ -58,5 +58,41 @@ class GreedyTests(unittest.TestCase):
         self.assertFalse(rn.wc_ok(wc(valid=0.98)))
 
 
+class Stage1Tests(unittest.TestCase):
+    def test_drop_rule(self):
+        e = {'aoi_id': 'new_01'}
+        spans = [{'way': 1, 'stratum': 'long'}, {'way': 1, 'stratum': 'long'}, {'way': 2, 'stratum': 'short'}]
+        ok = rn.area_check(e, 0.99, 0.99, spans, {'complete': True}, {'positive_px': 5})
+        self.assertFalse(ok['dropped'])
+        self.assertEqual((ok['eligible_spans'], ok['eligible_long'], ok['eligible_short'], ok['eligible_ways']),
+                         (3, 2, 1, 2))
+        bad = rn.area_check(e, 0.97, 0.99, [], {'complete': False}, None)
+        self.assertTrue(bad['dropped'])
+        self.assertEqual(len(bad['drop_reasons']), 3)
+        self.assertEqual(rn.area_check(e, None, 0.9, [], None, {'x': 1})['drop_reasons'][0], 'no feature cache')
+
+    def test_registry_grid(self):
+        r = rn.registry_entry({'aoi_id': 'new_01', 'bounds': [500000.5, 6400000.0, 510000.5, 6410000.0]})
+        self.assertEqual(r['shape'], [1000, 1000])
+        self.assertEqual(r['transform'], [10.0, 0.0, 500000.5, 0.0, -10.0, 6410000.0])
+
+
+class BorderTests(unittest.TestCase):
+    def test_inside_fraction(self):
+        country = box(0, 0, 10000, 10000)
+        self.assertEqual(rn.inside_fraction([0, 0, 10000, 10000], country), 1.0)
+        self.assertEqual(rn.inside_fraction([5000, 0, 15000, 10000], country), 0.5)
+        self.assertEqual(rn.inside_fraction([20000, 0, 30000, 10000], country), 0.0)
+
+    def test_replaced_cohort(self):
+        first = [{'aoi_id': f'new_0{i}', 'bounds': [i, 0, i + 1, 1]} for i in range(1, 5)]
+        sel = [{'window_id': 'new_01', 'bounds': [3, 0, 4, 1]}, {'window_id': 'new_02', 'bounds': [4, 0, 5, 1]},
+               {'window_id': 'new_03', 'bounds': [9, 0, 10, 1]}, {'window_id': 'new_04', 'bounds': [8, 0, 9, 1]}]
+        aois, dropped, added = rn.replaced_cohort(first, sel)
+        self.assertEqual([e['aoi_id'] for e in aois], ['new_03', 'new_04', 'new_09', 'new_10'])
+        self.assertEqual([e['aoi_id'] for e in dropped], ['new_01', 'new_02'])
+        self.assertEqual([e['replaces_window_id'] for e in added], ['new_03', 'new_04'])
+
+
 if __name__ == '__main__':
     unittest.main()
