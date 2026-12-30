@@ -235,3 +235,76 @@ A0 G1 candidates / shortlisted were 8 / 7, 6 / 2, 5 / 4, 5 / 3 and 4 / 1 for see
 4. **D5 under reading 2.** S and U together are not fitted, so S and U must each meet conditions 1–3, without the comparison against U.
 
 **Next.** The freeze, which needs the user's approval (D7). This record changes the protocol file, so `freeze` will record it as no longer equal to the approved hash. The text above this section is unchanged.
+
+## Freeze and Stage 1 run, 30 December 2026
+
+The user confirmed the four readings above and approved the freeze and one Stage 1 run.
+
+**Freeze.** 17:21:41–17:22:52 UTC, exit 0, source `c08d6fb`. `freeze.json` `888f8c981f81e600cd4f214546d3224d8aff4123f77088e6f734846e3e43899d`, 124 input hashes. The protocol is recorded as no longer equal to the approved hash, because of the appended Stage 0 record.
+
+```sh
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4
+.venv/bin/python -B -u -m subgrid.shared_training freeze --pool runs/shared-corridor-training-20261230/pool --reproduce runs/shared-corridor-training-20261230/reproduce --out runs/shared-corridor-training-20261230/freeze
+```
+
+**Run, once.** 17:23:02–18:09:58 UTC, exit 0, log `runs/shared-corridor-training-20261230-run.log`. The marker records the start at 17:23:08 from that freeze. All 40 fits ran. `raw.json` `7ea16536…` was saved before the summary. `fits.json` `fe80dec6…`, `summary.json` `5cbd9c34…`, `result.json` `89133ca3…`.
+
+```sh
+.venv/bin/python -B -u -m subgrid.shared_training run --freeze runs/shared-corridor-training-20261230/freeze --out runs/shared-corridor-training-20261230/run
+```
+
+### Reading (D4): 4, unclear
+
+Medians of paired weakest-peak differences on the 112 shared G1 spans, seeds 0–4:
+
+| Difference | Per seed | *D* | Condition |
+|---|---|---:|---|
+| S − U | 0.095, 0.086, 0.063, 0.071, 0.085 | **0.080** | Reading 1 needs ≥ 0.10; reading 2 needs < 0.05 |
+| S − A0 | 0.221, 0.207, 0.207, 0.213, 0.210 | 0.212 | Reading 1 needs ≥ 0.10: met |
+| U − A0 | 0.119, 0.120, 0.137, 0.117, 0.116 | 0.122 | Reading 2 needs ≥ 0.10, positive in ≥ 4 seeds: met |
+| S−*k* − U, without `fresh_v7_01` | 0.025, 0.031, 0.000, 0.004, 0.013 | **0.015** | Reading 1 needs ≥ 0.05 for each *k* |
+| without `fresh_v7_04` | | 0.070 | |
+| without `test_v5_02` | | **0.022** | |
+| without `test_v5_04` | | 0.074 | |
+| S − U, 39 single spans | 0.137, 0.107, 0.083, 0.061, 0.052 | 0.088 | |
+
+- Reading 1 fails on S − U and on the omission rule.
+- Reading 2 fails because S − U is not below 0.05.
+- Reading 3 fails because both arms raise G1 responses.
+
+Under D5, no change to the training set is recommended, and Stage 2 does not start.
+
+### Descriptive, from the saved outputs
+
+**Responses.** G1 spans with all three positions ≥ 0.4, per seed, as A0 / S / U:
+
+| Spans | A0 | S | U |
+|---|---|---|---|
+| 112 shared | 14–19 | 65–67 | 34–45 |
+| 39 single | 16–19 | 36–37 | 28–30 |
+| 131 never found | 14–21 | 83–85 | 46–53 |
+
+Q2 AUC on the never-found spans was 0.71–0.73 for A0, 0.82–0.83 for S and 0.75 for U.
+
+**Routes.** Summed over seeds 0–4, the frozen extraction and budget gave:
+
+| Arm | G1 candidates | G1 shortlisted | Inner candidates | Inner shortlisted | Off-power km in the G1 shortlist |
+|---|---:|---:|---:|---:|---:|
+| A0 | 28 | 17 | 66 | 53 | 24.7 |
+| S | 41 | **15** | 75 | 50 | 38.9 |
+| U | 47 | 21 | 102 | **71** | 33.6 |
+| S−*k*, *k* = `fresh_v7_01` / `_04` / `test_v5_02` / `_04` | 49 / 54 / 49 / 57 | 23 / 34 / 32 / 32 | | | 28.5 / 32.7 / 27.5 / 30.1 |
+
+### Interpretation
+
+- **More training positives strengthen the G1 responses.** *Observation.* Both added sets raise the weakest peak in every seed. U, with no shared spans, raises it by 0.12, and the share of never-found spans reaching 0.4 at all three positions rises from about 14% to 37%. The low response of the fold-0 model was due, at least in part, to a small training set.
+- **The extra gain from shared corridors is not shown.** *Observation.* S adds 0.08 over U. That is below the threshold, and it falls to 0.015 and 0.022 without `fresh_v7_01` or `test_v5_02`. The gain is as large on single spans (0.088) as on shared ones (0.080), so it is not specific to the setting. *Hypothesis.* Something in those two areas other than parallel lines helps, such as line density, land cover or the large number of positives in `fresh_v7_01`.
+- **Stronger responses did not become shortlisted routes.** *Observation.* S raised responses most, yet shortlisted fewer G1 spans than A0 (15 against 17) and added 57% more off-power length. Each S−*k* fit shortlisted more than full S. U shortlisted 4 more in G1 and 18 more in inner. *Interpretation.* Stronger maps also raise responses away from mapped lines, and these compete for the fixed budget. Together with the [chain screen](Chain-Significance.md#freeze-and-stage-1-screen-30-december-2026), this suggests that extraction and ranking, not response strength alone, now limit route recovery.
+
+### Limits
+
+- The areas are reused development areas, and G1 is one linked cluster.
+- The inner gain of U is a secondary measure and was not part of any reading. It needs a test on new areas before any use.
+- The S−*k* shortlist figures were not planned comparisons.
+- The feature shift in `fresh_v7_04` and the other added areas is not controlled.
+- OSM is the only reference.
