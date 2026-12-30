@@ -203,3 +203,70 @@ Claude Code checked a progress review written by Codex against the saved `prepar
 - **Interpretation.** Group and setting stay confounded. Before measurement, these counts give no reason to expect that sharing a corridor by itself explains the misses. Questions 1–3 by setting remain the test. The G2 shared cell (one never-found span) cannot be answered.
 - **Map pre-check, not the user's review.** `dev_01`, `dev_13`, `dev_19` and `dev_25` were viewed. Lines within 100 m in one clearing are drawn as shared, and parallel lines further apart as single, as the rule says. Backgrounds lie away from mapped power ways. Many short never-found spans in `dev_01` sit beside a substation, which may be a different setting from a long shared corridor. Each area fills about a third of its figure, because the axes include mapped lines outside the area.
 - **Photo record.** `tasks/never-found-photo-check.csv` was copied from the template with the answer columns blank. An added `xgis_link` column opens the Maa- ja Ruumiamet map at each span's supports, padded by 150 m. `freeze` reads the record by column name and ignores the extra column. Switch the map to the orthophoto layer and record its year.
+
+## Photo check, freeze and measure, 30 December 2026
+
+**Photo check (the user).** All 20 sampled spans have `line_present = yes`, so neither group meets a stop rule. The clearing was visible at 4 of 20 spans, not visible at 6 and unsure at 10. The user's `several_lines` agreed with the computed corridor setting at 15 of 20 spans. G1-04, G2-01, G2-05 and G2-09 are *single* by the rule but show parallel lines; in `dev_25` the two lines lie more than 100 m apart. G1-07 is *shared* (four mapped neighbours) but shows one line. The setting rule was not changed. The file was saved with `;` delimiters. Claude Code converted it to `,` without changing a value and committed it at `f773a0a`; photo record `ae652bfc…`.
+
+**Freeze.** The user said to continue after filling in the record. 238 tests passed. Command, finished 12:24:59 UTC:
+
+```sh
+.venv/bin/python -B -m subgrid.never_found freeze --prepare runs/never-found-20261230/prepare --photo tasks/never-found-photo-check.csv --out runs/never-found-20261230/freeze
+```
+
+`freeze.json` `9a52c1b404f65f62840f2db768eb79ba4c7b99e5cd059488a3f4018932976a68`, source `f773a0a`. It records the protocol as changed since `prepare`: against the approved revision (`133cf06d…`, `ae6831b`) this file has only additions, all in the run records. No rule text changed.
+
+**Measure, once.** Started 12:25:12 and finished 12:26:15 UTC, exit 0. The marker reads `MEASURED`.
+
+```sh
+.venv/bin/python -B -m subgrid.never_found measure --freeze runs/never-found-20261230/freeze --out runs/never-found-20261230/measure
+```
+
+`result.json` `02bfc0cbdd8c461f70747f893501ffd9f757bcac2d94f5de8268e195aaa393b1`, `summary.json` `53ba8718…`, `raw.json` `9b296e86…`, `measures.csv` `ab722668…`.
+
+### Answers for never-found spans
+
+| | G1 (131, 11 systems) | G2 (42, 8 systems) |
+|---|---|---|
+| **1. Visible in the image?** AUC scene / median | **Yes**, 0.78 / 0.75 (own-copy check 0.79 / 0.75). Stable | **Unclear**, 0.62 / 0.65 (check 0.57 / 0.64). Stable |
+| **2. Ranked above background by A0?** | **Yes**, 0.73. Stable; 5 of 5 seeds yes | **Yes**, 0.76. Stable; 5 of 5 seeds yes |
+| **3. Response beside the line?** span − background share | No, 0.19 − 0.13 = 0.07. **Unstable**: omitting `train/S8` makes it unclear; 2 of 5 seeds agree, 3 unclear (0.10–0.14) | **No**, 0.24 − 0.27 = −0.03. Stable; 5 of 5 seeds no |
+
+Found spans, for comparison (no answer given): G1 Q1 0.91 / 0.90, Q2 0.96; G2 Q1 0.85 / 0.88, Q2 0.95.
+
+**Absolute response, from `measures.csv`.** The weakest of the three A0 peaks within 40 m:
+
+| | Median (IQR) | All positions ≥ 0.4 | ≥ 0.6 |
+|---|---|---:|---:|
+| G1 never found | 0.15 (0.04–0.30) | 21 of 131 | 6 |
+| G1 found | 0.63 (0.44–0.91) | 17 of 20 | 12 |
+| G2 never found | 0.51 (0.29–0.69) | 26 of 42 | 15 |
+| G2 found | 0.81 (0.65–0.92) | 49 of 54 | 42 |
+
+**By setting** (an answer only with ≥ 10 never-found spans from ≥ 2 systems; not checked for stability):
+
+| Setting | Spans | Q1 | Q2 | Q3 |
+|---|---:|---|---|---|
+| G1 shared | 100 | yes (0.82 / 0.80) | yes (0.72) | unclear (0.12) |
+| G1 single | 31 | unclear (0.64 / 0.56) | yes (0.74) | no |
+| G1 forest / mixed / open | 72 / 37 / 21 | yes / unclear / unclear | yes / yes / **no** (0.54) | unclear / no / no |
+| G2 single | 41 | unclear (0.61 / 0.65) | yes (0.76) | no |
+| G2 forest / mixed / open | 16 / 11 / 15 | yes / unclear / **no** (0.42 / 0.46) | yes / yes / yes | no / no / no |
+| G2 shared | 1 | not answered | not answered | not answered |
+
+**Training coverage.** The fold 0 model, which predicted all of component 1, trained on 34 eligible spans, 4 of them in a shared corridor. Folds 1–3 and the final fit trained on 166–185 spans, 112–116 shared.
+
+**Question 4, description only.** Strong response among never-found spans, archived (leaky) / refitted maps: `dev_05` 1.00 / 0.60, `dev_22` 0.60 / 0.40, `dev_04` 0.73 / 0.37, `dev_01` 0.36 / 0.11. The archived models also trained on more areas.
+
+### Reading, under the protocol's table
+
+- **Observation.** In neither group are the never-found spans invisible to the model. A0 ranks them above background in both, stably, with every seed. In G1 the image also separates them, mainly in shared and forest settings.
+- **Observation.** The groups fail differently. G1 responses are low in absolute terms (median weakest peak 0.15, below the 0.4 hysteresis floor). In G2, 26 of 42 never-found spans reach 0.4 at all three positions, and 15 reach 0.6, yet none was a candidate in any of the 26 maps.
+- **Observation.** No group shows responses displaced beside the line. G2 is a stable no. G1 is unstable, so no action follows from it.
+- **Observation.** Open land is the exception. In G2 open, the image does not separate the line (Q1 no), though the map still ranks it (Q2 yes). In G1 open, the map does not (Q2 no).
+- **Interpretation.** For G2, row "2 yes" applies: the map holds evidence that the fixed extraction discards. The loss lies after thresholding (significance cut, length or linking), because many responses already exceed the thresholds. For G1, rows "2 yes" and "1 yes, few training examples" both apply. The model ranks the lines, but weakly, and fold 0 had seen almost no shared corridors.
+- **Interpretation.** Nothing here supports more optical representation learning, JEPA included, as the next step, or a corridor-axis target. Radar or laser scanning is supported only for open land, and only weakly.
+- **What it would support.** (a) A study of where extraction loses G2 spans that already exceed the thresholds, and of relative-score extraction, evaluated on new areas. (b) For G1, adding line systems with shared corridors to training before trying a new encoder.
+- **Limits.** All areas are reused, and G1 is one cluster. AUC against shifted copies of the same corridor is a ranking measure, not detection. The setting rule disagreed with the orthophoto on 5 of 20 sampled spans, so by-setting results carry that error. By-setting answers were not checked for stability. The orthophoto check is not a field check.
+
+A case note for the research vault waits for the user's review of this result.
