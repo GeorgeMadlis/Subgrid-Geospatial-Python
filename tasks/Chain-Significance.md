@@ -125,3 +125,38 @@ Every qualifying Estonian window has been used under the current exclusion, so a
 ## Outputs
 
 `runs/chain-significance-<date>/` holds the reproduction check, the freeze record, per-span flags and path tables for each arm and map, the gate result, the audit sample and the audit record. Record each run here. Add a case note to the research vault only after the user has reviewed the result.
+
+## Stage 0 run, 30 December 2026
+
+The user approved revision 1 (`8b731bb0…`, merged at `0a00fba`) and asked for Stage 0.
+
+**Code.** [`subgrid/chain_significance.py`](../subgrid/chain_significance.py) and [tests](../tests/test_chain_significance.py) at `2eab649`. It has three commands: `reproduce` (Stage 0), and `freeze` and `screen` (Stage 1, built but not run). The 12 new tests use synthetic maps and check that:
+- a chain of short pieces on one line passes while each piece fails alone;
+- scattered pieces with long gaps fail;
+- bridge samples count as failures where the map is low;
+- each gate condition can fail on its own;
+- arm B's scoring equals `jepa_compare.score_map`;
+- arm C, the path table and the summary run end to end.
+
+All 254 tests passed.
+
+**Reproduction.** Command, 13:36:50–13:37:27 UTC, exit 0:
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python -B -u -m subgrid.chain_significance reproduce --out runs/chain-significance-20261230/reproduce
+```
+
+`reproduce.json` `0f14839d2dbe3f8d174421b6d144157ce66735d7b28f2bea4aa8560d28540264`. For A0 seeds 0–4, training and inner, arm B's whole result dictionary equalled `score_map` in every area. Its `all` and `primary_stop` flags equalled Stage 2 `spans.csv` (`079b3eb8…`) for every span. Candidates / shortlisted:
+
+| Seed | Training | Inner |
+|---|---|---|
+| 0 | 21 / 19 | 15 / 11 |
+| 1 | 19 / 14 | 15 / 12 |
+| 2 | 16 / 14 | 12 / 10 |
+| 3 | 18 / 14 | 11 / 7 |
+| 4 | 19 / 15 | 13 / 13 |
+
+These agree with R26: seed 0 is 21 / 19 and 15 / 11; the five-seed means are 18.6 / 15.2 and 13.2 / 10.6. Arm C ran on no real map. No outer map was opened.
+
+**Next.** The freeze, which needs the user's approval (D7). This record changes the protocol file, so `freeze` will record it as no longer equal to the approved hash. The text above this section is unchanged.
