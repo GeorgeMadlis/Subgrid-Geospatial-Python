@@ -364,7 +364,7 @@ def replaced_cohort(first, selection):
 
 def replace_border(args):
     import shutil
-    pre_path = args.precheck / 'precheck.json'
+    pre_path = (args.precheck / 'precheck.json').resolve()
     pre = load(pre_path)
     require(pre['criteria'].get('min_inside_estonia') == MIN_INSIDE, 'The pre-check has no border test')
     require(pre['enough'] and len(pre['selection']) == N, 'The border-tested pre-check did not select 8 windows')
