@@ -160,3 +160,64 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 These agree with R26: seed 0 is 21 / 19 and 15 / 11; the five-seed means are 18.6 / 15.2 and 13.2 / 10.6. Arm C ran on no real map. No outer map was opened.
 
 **Next.** The freeze, which needs the user's approval (D7). This record changes the protocol file, so `freeze` will record it as no longer equal to the approved hash. The text above this section is unchanged.
+
+## Freeze and Stage 1 screen, 30 December 2026
+
+The user approved the freeze and one screen run.
+
+**Freeze.** 13:45:32–13:45:43 UTC, exit 0, source `c12348f`. `freeze.json` `d086e83464238587879dfba98b46eb3d234ecc3190d2791d635022ddea9d5752`, 154 input hashes. The protocol is recorded as no longer equal to the approved hash, because of the appended Stage 0 record.
+
+```sh
+.venv/bin/python -B -u -m subgrid.chain_significance freeze --reproduce runs/chain-significance-20261230/reproduce --out runs/chain-significance-20261230/freeze
+```
+
+**Screen, once.** 13:45:48–13:47:15 UTC, exit 0. The marker records the start at 13:45:51 from that freeze. `raw.json` `fb14a204…` was saved before the summary. `summary.json` `b9647b15…`, `result.json` `c4a3249c…`.
+
+```sh
+.venv/bin/python -B -u -m subgrid.chain_significance screen --freeze runs/chain-significance-20261230/freeze --out runs/chain-significance-20261230/screen
+```
+
+### Gate (D3): not met
+
+| Condition | Training | Inner |
+|---|---|---|
+| C − B shortlisted, seeds 0–4 | −2, −2, −1, 0, −3 | −2, −4, +1, +3, −4 |
+| Sum (needed) | **−8** (≥ +10) | **−6** (≥ +5) |
+| Positive seeds (needed) | 0 (≥ 4) | 2 (≥ 4) |
+| Minimum sum with one system omitted | −14 | −7 |
+| Off-power km, pooled | B 98.3, C 104.2, ratio 1.06 (≤ 1.25): passes | |
+
+**Under the protocol, C stops under this design.** Stage 2 (the bridge audit) does not start.
+
+### Descriptive, from the saved outputs
+
+Spans by arm, summed over seeds 0–4, as candidates / shortlisted:
+
+| Arm | Training | Inner |
+|---|---|---|
+| B | 93 / 76 | 66 / 53 |
+| C, ε = 0 | 103 / 68 | 78 / 47 |
+| C, ε = −2 (sensitivity) | 103 / 83 | 76 / 47 |
+| C, ε = −4 (sensitivity) | 103 / 88 | 74 / 55 |
+
+Paths, pooled over the 10 maps, *calculated after the screen from `raw.json`*:
+
+| | Paths | Candidate km | Shortlisted paths | Median length | Median observed share | Bridges in shortlist |
+|---|---:|---:|---:|---:|---:|---|
+| B | 1,232 | 421 | 347 | 469 m | 1.00 | 50, 11.9 km |
+| C, ε = 0 | 1,387 | 611 | 241 | 694 m | 0.87 | 173, 49.1 km |
+| C, ε = −4 | 668 | 372 | 241 | 674 m | 1.00 | 135, 33.4 km |
+
+- **Shortlisted km by reference class**, B / C at ε = 0: power 83.9 / 72.8, road 24.8 / 23.0, other 75.0 / 82.3.
+- **Lost by C.** 42 span–map pairs shortlisted by B were not shortlisted by C at ε = 0.
+- **Strong never-found G2 spans.** The frozen measure, seed 0, recovered 0 of 26 in every arm. Across any seed, *calculated after the screen*, C made 3 candidates and shortlisted 2 (3 at ε = −4). All 3 are among the 11 with pieces before the cut.
+
+### Interpretation
+
+- **The chain test finds more spans, but the shortlist loses them.** *Observation.* C at ε = 0 added candidates in both partitions (+10 and +12 summed). It shortlisted fewer, because its paths are longer and carry far more bridge length. Ranked by length under a fixed budget, they displace shorter, well-observed paths. The protocol's limits anticipated this interaction, and no rule controlled it.
+- **Stricter chains did better.** *Observation, sensitivity only.* At ε = −4, C shortlisted 88 training spans against B's 76, and 55 inner against 53, with less candidate length than B. By the protocol, the sensitivities cannot meet the gate. *Hypothesis.* The weak, gap-filled chains that pass at ε = 0 cost budget. A stricter cut, or ranking that discounts bridges, might keep C's candidate gain. Either would be chosen after seeing these results on reused areas, so it needs a new protocol and new areas.
+- **The never-found spans are mostly not recovered.** *Observation.* At most 3 of the 26 became candidates in any seed. Fragmentation before the cut explains part of their loss, but joining the fragments does not recover most of them under the frozen linker and ranking.
+
+### Limits
+
+Development areas, reused; one component holds 151 of 185 training spans. Weak OSM reference. The path statistics and any-seed recovery above were not planned measures. No bridge was audited, so false joins are unmeasured.
