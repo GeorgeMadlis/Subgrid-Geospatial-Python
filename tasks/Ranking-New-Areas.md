@@ -217,7 +217,7 @@ Valid fraction is 1.0 in every window. Line names per window are in `precheck.js
 
 **Next.** D7: the user approves this selection before any acquisition. Nothing has been acquired.
 
-**Correction, found in Stage 1.** This pre-check had no border test, so two windows broke D1's requirement of Estonian windows: new_01 lies wholly in Latvia and new_02 is 52% in Russia. This record, and the report the user approved, did not say so. See the [Stage 1 record](#stage-1-record-30-31-december-2026) for the corrected selection.
+**Correction, found in Stage 1.** This pre-check had no border test, so two windows broke D1's requirement of Estonian windows: new_01 lies wholly in Latvia and new_02 is 52% in Russia. This record, and the report the user approved, did not say so. See the [Stage 1 record](#stage-1-record-3031-december-2026) for the corrected selection.
 
 ## Stage 1 record, 30–31 December 2026
 
