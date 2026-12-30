@@ -210,7 +210,7 @@ S and U are as in the protocol, with 28,279 and 28,341 positives.
 **Feature shift, descriptive.** This is the per-feature (area median − pooled fold-0 median) ÷ pooled fold-0 IQR, over valid cells:
 
 - **Median absolute shift.** 0.03–0.23 in the 15 added areas. 0.04–0.11 in the 12 fold-0 areas, and 0.07–0.17 in the four G1 areas.
-- **Largest single shift.** `fresh_v7_04`, an S area, with −3.3 in `my_NDRE_2025_minus_med` (4 features beyond 1). In the development areas the largest is 1.4, in `dev_04`. The same feature is the largest shift in five added areas, all negative.
+- **Largest single shift.** `fresh_v7_04`, an S area, with −3.3 in `my_NDRE_2025_minus_med` (4 features beyond 1). In the development areas the largest is 1.4, in `dev_04`. The same feature is the largest shift in six added areas, all negative.
 
 No stop rule applies.
 
