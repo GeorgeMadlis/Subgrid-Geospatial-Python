@@ -94,5 +94,15 @@ class BorderTests(unittest.TestCase):
         self.assertEqual([e['replaces_window_id'] for e in added], ['new_03', 'new_04'])
 
 
+class Stage2Tests(unittest.TestCase):
+    def test_finite_matches_valid(self):
+        import numpy as np
+        valid = np.array([[True, False], [True, True]])
+        p = np.array([[0.1, np.nan], [0.2, 0.3]], dtype='float32')
+        self.assertTrue(rn.finite_matches_valid(p, valid))
+        p[1, 1] = np.nan
+        self.assertFalse(rn.finite_matches_valid(p, valid))
+
+
 if __name__ == '__main__':
     unittest.main()
