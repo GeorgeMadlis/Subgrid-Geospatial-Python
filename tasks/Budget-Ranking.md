@@ -198,3 +198,72 @@ F equalled the released flags for every span and map:
 - **Reference class.** Classes for shortlisted paths come from `moss_las_eval.seg_truth`.
 
 **Next.** The freeze, which needs the user's approval (D6). This record changes the protocol file, so `freeze` will record it as no longer equal to the approved hash. The text above this section is unchanged.
+
+## Freeze and Stage 1 screen, 30 December 2026
+
+The user approved the freeze and one screen run.
+
+**Freeze.** 18:37:48–18:38:00 UTC, exit 0, source `4bb88c8`. `freeze.json` `220980d3279eb1fb53ffea3f73c72b287372939f90c8aa26705fc00795aa4d1e`, 157 input hashes, including the LAS labels. The protocol is recorded as no longer equal to the approved hash, because of the appended Stage 0 record.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python -B -u -m subgrid.budget_ranking freeze --reproduce runs/budget-ranking-20261230/reproduce --out runs/budget-ranking-20261230/freeze
+```
+
+**Screen, once.** 18:38:04–18:39:49 UTC, exit 0, log `runs/budget-ranking-20261230-screen.log`. The marker records the start at 18:38:08 from that freeze. F again equalled the released flags on every map. `raw.json` `0f811810…` was saved before the summary. `summary.json` `5f7a911d…`, `result.json` `c9c68119…`.
+
+```sh
+.venv/bin/python -B -u -m subgrid.budget_ranking screen --freeze runs/budget-ranking-20261230/freeze --out runs/budget-ranking-20261230/screen
+```
+
+### Gate (D4): met
+
+| Condition | Result | Needed |
+|---|---|---|
+| 1. M1, E − F | Training **+2**, inner **+4** | ≥ 0 each |
+| 2. M2 and M3, E − F pooled | **+51**: C +26, S +18, U +7 | ≥ +20, each family > 0 |
+| Pooled per seed | +13, +11, +10, +10, +7 | > 0 in ≥ 4 seeds |
+| 3. Smallest pooled sum with one unit omitted | +22 (inner component 16) | > 0 |
+| 4. Off-power km, all maps | F 376.0, E 396.2, ratio **1.054** | ≤ 1.10 |
+
+**E is carried forward under the protocol.** The next step is a test on new areas, under a separate protocol (Stage 2).
+
+### Descriptive, from the saved outputs
+
+Spans shortlisted, summed over seeds 0–4:
+
+| Map group | Candidates | F | F-skip | **E** | D (sensitivity) |
+|---|---:|---:|---:|---:|---:|
+| M1 A0, training | 93 | 76 | 77 | **78** | 71 |
+| M1 A0, inner | 66 | 53 | 53 | **57** | 57 |
+| M2 C, training | 103 | 68 | 72 | **81** | 65 |
+| M2 C, inner | 78 | 47 | 48 | **60** | 59 |
+| M3 S, G1 | 41 | 15 | 15 | **20** | 28 |
+| M3 S, inner | 75 | 50 | 52 | **63** | 55 |
+| M3 U, G1 | 47 | 21 | 22 | **25** | 24 |
+| M3 U, inner | 102 | 71 | 71 | **74** | 51 |
+
+- **The skip rule alone explains little.** F-skip gained 8 of E's 51 pooled spans in M2 and M3, and 1 in M1.
+- **Budget use.** Pooled over the eight groups, used km were F 647, F-skip 711 and E 709.
+  - The off-power share of used km was F 58%, F-skip 60% and E 56%.
+  - No shortlist was empty, and no path exceeded its area's budget.
+- **Bridges in the shortlist.**
+  - C training: F 89 bridges and 22.3 km; E 60 and 12.1 km.
+  - C inner: F 84 and 26.8 km; E 42 and 8.7 km.
+- **Shortlisted km by LAS reference class, power.** F to E rose in every set: A0 83.9 → 89.6, C 72.8 → 92.3, S 57.3 → 69.4, U 64.4 → 71.7. Road km stayed within ±2 km.
+  - F's figures equal the chain screen's B (83.9) and C@0 (72.8), as a cross-check.
+- **Coverage at 60 m and unbridged coverage** rose with E in every group.
+- **D was mixed.** It shortlisted 28 G1 spans in S, but lost in M1 training (71 against 76) and in U inner (51 against 71). As a sensitivity it cannot be chosen.
+
+### Interpretation
+
+- **Ranking by evidence controls the budget competition in these maps.** *Observation.* E turned 51 more of the 174 unshortlisted candidates into shortlisted spans. It did so at the same budget, with half the bridged length in chain maps and more power km. Off-power length rose by 5% in total, but fell as a share of the budget used. Most of the gain comes from the score, not from the skip rule.
+- **The losses in the last two studies were largely budget losses.** *Observation.* Under E, the chain arm shortlisted 81 training and 60 inner spans, against 78 and 57 for A0 under E. The shared-area arm S shortlisted 20 G1 spans, against 17 for A0 under F. *Calculated after the screen; these comparisons were not planned and enter no decision.* *Interpretation.* Better candidates and stronger maps can help once the ranking stops rewarding length alone.
+- **The baseline barely changes.** *Observation.* E adds 2 training and 4 inner spans on A0, within the expectation recorded in advance.
+
+### Limits
+
+- **Reused areas.** All maps are on development areas, and M2 and M3 were chosen because they showed the problem. The screen supports a test of E on new areas. It does not show that E improves detection.
+- **The same map.** *m̄* comes from the map that produced the candidates.
+- **Off-power length.** It mixes false paths with unmapped real lines, and OSM is a weak reference.
+- **Past results.** Under D5, earlier verdicts stay as they were scored.
