@@ -1,6 +1,6 @@
 # Can ranking by evidence, not length, stop candidates crowding the inspection budget?
 
-**Protocol, draft revision 1, 30 December 2026. Not approved.** Nothing has been run. Where the text says *proposed*, the user decides.
+**Protocol, revision 1, 30 December 2026. Approved by the user the same day, with D1–D6 as proposed.** Nothing had been run at approval. Where the text below says *proposed*, read *approved*.
 
 Follows the [chain-significance screen](Chain-Significance.md) and the [shared-corridor training study](Shared-Corridor-Training.md). It changes how candidate paths are ranked and admitted to the shortlist. It keeps the maps, extraction, linker, budget and scoring.
 
