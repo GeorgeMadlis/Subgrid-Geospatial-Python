@@ -1,6 +1,6 @@
 # Does training on shared corridors strengthen the G1 responses?
 
-**Protocol, draft revision 1, 30 December 2026. Not approved.** Nothing has been fitted or scored. Where the text says *proposed*, the user decides.
+**Protocol, revision 1, 30 December 2026. Approved by the user the same day, with D1–D7 as proposed.** Nothing had been fitted or scored at approval. Where the text below says *proposed*, read *approved*.
 
 Follows the [never-found study](Never-Found-Spans.md), whose case note supports "adding line systems with shared corridors to training, before trying a new encoder for G1".
 
