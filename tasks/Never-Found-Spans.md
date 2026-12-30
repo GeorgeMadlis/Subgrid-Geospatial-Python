@@ -159,3 +159,28 @@ If three or more of the ten in a group are *no*, stop and review the reference. 
 ## Outputs
 
 `runs/never-found-<date>/` holds the settings, backgrounds, per-span measures, summary, figures and hashes. Record the run here. Add a case note to the research vault only after the user has reviewed the result.
+
+## Prepare run, 30 December 2026
+
+The user asked for `prepare` only. Code at `ae6831b` (`subgrid/never_found.py`, `tests/test_never_found.py`; 238 tests passed in this checkout and in a fresh clone without `runs/`). Before the run `git status` was clean and this file's SHA-256 was `133cf06d3a49f28f40225f45749db1b358f64f167e01596a7aa7ad9aca95d101`, the approved revision 2. Command, finished 09:15:29 UTC (18 s):
+
+```sh
+.venv/bin/python -B -m subgrid.never_found prepare --out runs/never-found-20261230/prepare
+```
+
+Exit 0. `prepare.json` `ad3cdda94e562d4f45d725fa7c3418f80ecd0447454276db02a32d96b3a0a6e1`; it holds the hashes of every input and output. Full hashes of the inputs pinned above by prefix: `spans.csv` `079b3eb85a6aeab60890b240ef6f5079755c0a9e6a2938432857af5f155b8ad0`, `score.json` `8f7bb96177c2ad8aead35d31aed8764cd61fab701ab61e51ae1b894930724f26`. It read the WP0 manifest `e71acba2…`, the refit record `a4763339…`, the registry `20942bc1…`, and the 14 caches (`valid` only), OSM files and WorldCover rasters. The guard raised nothing: no Sentinel-2 band, feature file or model map was opened.
+
+- **Counts.** As expected: G1 131 never found of 151 eligible, G2 42 of 96. 14 areas.
+- **Backgrounds.** 2,076 copies kept, 25–208 per area. No never-found span in G1 or G2 is not assessed, so the stop rule is not met.
+
+| Never-found spans | G1 (131) | G2 (42) |
+|---|---:|---:|
+| Shared corridor / single | 100 / 31 | 1 / 41 |
+| Forest / mixed / open / not assessed | 72 / 37 / 21 / 1 | 16 / 11 / 15 / 0 |
+| Land cover from one side only | 28 | 0 |
+| Short / long | 87 / 44 | 37 / 5 |
+
+- **Observation.** Setting and group are nearly the same split: almost all never-found G1 spans share a corridor and almost all G2 spans stand alone. Some cells of the by-setting table will have too few spans for an answer.
+- **Photo sample.** 20 locations, ten per group, in `photo_sample.csv`. G1 draws mostly from `dev_19` and `dev_01`, which hold most of its spans.
+
+This record changes this file after `prepare`, so `freeze` will record the protocol as changed since `prepare` and no longer equal to the approved hash. The protocol text above it is unchanged. The user's map review and orthophoto check (`tasks/never-found-photo-check.csv`) come next. `freeze` and `measure` have not run.
