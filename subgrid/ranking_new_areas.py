@@ -18,6 +18,11 @@ Commands (run from the repository root)
                         summary as *_original.json, and writes cohort_replacements.json for acquisition.
   acquire | labels --replacements
                         Stage 1. As above, for the replacement areas only.
+  fit                   Stage 2. A0 (16 training areas) and U (plus the 7 U pool areas) final fits, seeds 0-4, with
+                        the shared-corridor code's sampling and model. Each fit's inner maps are compared with the
+                        archived ones (seed 0 must be bit-identical; seeds 1-4 are recorded) before any new area is
+                        predicted. Writes fits/N1_A0_s<seed>.npz and fits/N3_U_s<seed>.npz for the 8 new areas, all
+                        hashed. No map is scored.
   check                 Stage 1. Valid fraction, cell counts, eligible spans, MOSS completeness and label counts per
                         area, and the drop rule. Nothing is extracted, ranked or scored.
 
@@ -66,6 +71,11 @@ MIN_VALID = 0.98
 ESTONIA = ROOT / 'data' / 'raw' / 'osm-estonia-boundary-20261230' / 'boundary.json'
 MIN_INSIDE = 0.99
 FIRST_NEW_ID = 9
+SHARED = 'runs/shared-corridor-training-20261230'
+SHARED_FITS_SHA256 = 'fe80dec6da18a014d8b9131e663d293abb744b57368ac4740fc7ab3f14831963'
+STAGE1_SHA256 = 'bedd8e7d76b56af3abb9fc35b046c8c8d7343ce148c4ae9dab93c0a3b03d2759'
+SEEDS = (0, 1, 2, 3, 4)
+FIT_ARMS = {'N1_A0': 'A0', 'N3_U': 'U'}
 
 
 def require(ok, message):
@@ -390,6 +400,84 @@ def replace_border(args):
     print('dropped', record['dropped'], 'added', [(e['aoi_id'], e['bounds']) for e in added])
 
 
+def finite_matches_valid(p, valid):
+    return bool(np.array_equal(np.isfinite(p), valid))
+
+
+def new_item(aid):
+    with np.load(NEW / 'cache' / f'{aid}.npz') as z:
+        valid = z['valid']
+        return dict(aid=aid, valid=valid, shape=valid.shape, X=np.concatenate([z['X3'], z['X4']], axis=-1))
+
+
+def fit(_):
+    import os
+    from subgrid import linear_v4 as v4
+    from subgrid import pv4_refit
+    from subgrid import shared_training as st
+    out = RUN / 'fits'
+    require(not out.exists(), f'{out} exists')
+    require(sha(RUN / 'stage1.json') == STAGE1_SHA256, 'stage1.json changed')
+    s1 = load(RUN / 'stage1.json')
+    require(s1['enough'] and s1['cohort_sha256'] == sha(NEW / 'cohort.json'), 'Stage 1 record does not match')
+    for rel, h in s1['inputs'].items():
+        if rel.endswith('.npz') and '/cache/' in rel:
+            require(sha(ROOT / rel) == h, f'Feature cache changed: {rel}')
+    shared = load(ROOT / SHARED / 'run' / 'fits.json')
+    require(sha(ROOT / SHARED / 'run' / 'fits.json') == SHARED_FITS_SHA256, 'Shared-corridor fits.json changed')
+    inp = st.Inputs(load(ROOT / SHARED / 'pool' / 'pool.json'))
+    out.mkdir(parents=True)
+    clfs, record = {}, {}
+    for name, arm in FIT_ARMS.items():
+        for seed in SEEDS:
+            added, negs = st.arm_areas(arm)
+            sources = [st.dev_source(inp.items[a]) for a in inp.train] + [st.added_source(a, m)
+                                                                         for a, m in zip(added, negs)]
+            X, y, _ = st.matrix(sources, seed)
+            clf = v4.hgb(seed).fit(X, y)
+            cols = list(range(X.shape[1]))
+            inner = {a: pv4_refit.predict(clf, inp.items[a], cols) for a in inp.inner}
+            if arm == 'A0':
+                ref = inp.map_file(seed, 'inner_val')
+            else:
+                ref = ROOT / SHARED / 'run' / 'maps' / f'final_U_s{seed}.npz'
+                require(sha(ref) == shared['units'][f'final_U_s{seed}.npz']['sha256'], f'{ref} changed')
+            with np.load(ref) as z:
+                same = st.identical(inner, {a: z[a] for a in inp.inner})
+            require(same or seed != 0, f'{name} seed 0 does not reproduce the archived inner maps')
+            clfs[(name, seed)] = (clf, cols)
+            record[f'{name}_s{seed}'] = {'samples': int(len(y)), 'positives': int((y == 1).sum()),
+                                         'columns': len(cols), 'n_iter': int(clf.n_iter_), 'added': added,
+                                         'added_negatives': negs, 'inner_reference': str(Path(ref).relative_to(ROOT)),
+                                         'inner_identical': same}
+            print(name, seed, 'samples', len(y), 'inner identical', same, flush=True)
+            del X, y
+    maps = {k: {} for k in clfs}
+    checks = {}
+    for e in load(NEW / 'cohort.json')['aois']:
+        it = new_item(e['aoi_id'])
+        for k, (clf, cols) in clfs.items():
+            p = pv4_refit.predict(clf, it, cols)
+            require(finite_matches_valid(p, it['valid']), f"{e['aoi_id']} {k}: finite cells differ from valid")
+            maps[k][e['aoi_id']] = p
+        checks[e['aoi_id']] = {'valid_cells': int(it['valid'].sum()), 'finite_matches_valid': True}
+        print(e['aoi_id'], 'predicted', flush=True)
+        del it
+    hashes = {}
+    for (name, seed), m in maps.items():
+        f = out / f'{name}_s{seed}.npz'
+        np.savez_compressed(f, **m)
+        hashes[f.name] = sha(f)
+    save(out / 'fits.json', {'created_utc': now(), 'source_commit': commit(),
+                             'code_sha256': {c: sha(ROOT / c) for c in CODE}, 'protocol_sha256': sha(ROOT / PROTOCOL),
+                             'stage1_sha256': STAGE1_SHA256, 'cohort_sha256': sha(NEW / 'cohort.json'),
+                             'shared_fits_sha256': SHARED_FITS_SHA256, 'inputs_sha256': inp.digests,
+                             'threads': {k: os.environ.get(k) for k in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS')},
+                             'fits': record, 'areas': checks, 'maps_sha256': hashes,
+                             'note': 'Data checks only. No map has been extracted, ranked or scored.'})
+    print('maps', hashes)
+
+
 def check(_):
     from subgrid import jepa_wp0 as w0
     out = RUN / 'stage1.json'
@@ -435,7 +523,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('precheck').add_argument('--out', type=Path, required=True)
-    for c in ('cohort', 'moss-registry', 'check'):
+    for c in ('cohort', 'moss-registry', 'check', 'fit'):
         sub.add_parser(c)
     for c in ('acquire', 'labels'):
         sub.add_parser(c).add_argument('--replacements', action='store_true')
@@ -450,7 +538,7 @@ def main():
             phd.COHORT = NEW / 'cohort_replacements.json'
         getattr(phd, args.cmd)(args)
     else:
-        {'cohort': cohort, 'moss-registry': moss_registry, 'check': check, 'replace-border': replace_border}[args.cmd](args)
+        {'cohort': cohort, 'moss-registry': moss_registry, 'check': check, 'replace-border': replace_border, 'fit': fit}[args.cmd](args)
 
 
 if __name__ == '__main__':
