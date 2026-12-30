@@ -216,3 +216,74 @@ Valid fraction is 1.0 in every window. Line names per window are in `precheck.js
 - **All windows lie 10–14 km from a used area.** They sit at the edge of the distance rule.
 
 **Next.** D7: the user approves this selection before any acquisition. Nothing has been acquired.
+
+**Correction, found in Stage 1.** This pre-check had no border test, so two windows broke D1's requirement of Estonian windows: new_01 lies wholly in Latvia and new_02 is 52% in Russia. This record, and the report the user approved, did not say so. See the [Stage 1 record](#stage-1-record-30-31-december-2026) for the corrected selection.
+
+## Stage 1 record, 30–31 December 2026
+
+The user approved the Stage 0 selection, and Stage 1 started on 30 December. Code: `subgrid/ranking_new_areas.py` (`cohort`, `acquire`, `prepare`, `labels`, `moss-registry`, `replace-border`, `check`), with 11 synthetic tests in all.
+
+**Pipeline.** The v7 fresh-area pipeline (`power_hv_data`, unchanged, with the scene-coverage fallback), pointed at `runs/ranking-new-areas-20261230/new`:
+
+- Sentinel-2 2020–2025;
+- WorldCover;
+- OSM power and transport snapshots;
+- ETAK and OSM linear references;
+- P_v4 feature caches;
+- v4 LAS labels.
+
+MOSS-Lite ran on the Mac mini with `moss_las_run.py` (SHA-256 `1c37c03c…`), checkpoint `9554c8ab…` as before, and MPS, in temporary folders. All outputs were copied back with their recorded hashes matching. The folders were then deleted.
+
+**First cohort.** new_01 to new_08 were acquired and prepared on 30 December, 19:07–20:29 UTC on the MacBook and 19:07–20:20 UTC on the mini.
+
+- ETAK returned no features at all for new_01.
+- Measured against Estonia's OSM national boundary (relation 79510, fetched 30 December to `data/raw/osm-estonia-boundary-20261230/`), new_01 lies 0% inside Estonia (it is in Latvia, on the Tartu–Valmiera line) and new_02 52% (the rest is in Russia, across the Narva river).
+- The other six lie wholly inside Estonia.
+- Two earlier test areas also cross the border: fresh_hv_04 (93% inside) and fresh_v7_06 (64%). Neither is a fit area. Neither the v6 nor the v7 selection had a border test.
+
+**Correction, approved by the user on 30 December.**
+
+- **Border test.** D1 now also requires a window to lie ≥ 99% inside the national boundary. The test is applied to the candidates in the seeded order of Stage 0, so the other candidates keep their places.
+- **Pre-check rerun.** Output `precheck-border/precheck.json`, SHA-256 `41da9682f80afa104f76aac4864c19f14e435ce1b43e3e11615f77e90edf5e9b`.
+  - 17 of the 79 centres lay outside Estonia, leaving 62.
+  - 9 spaced windows pass WorldCover. The first 8 are the six valid first-cohort windows, unchanged, and two others.
+  - A first attempt hung on a WorldCover read with no timeout and was stopped. The rerun with `GDAL_HTTP_TIMEOUT=60` had two STAC gateway timeouts, both for windows outside the selection. The selection and its WorldCover values match those of a run with no read errors.
+- **Swap.** `replace-border` kept new_03 to new_08 under their IDs and added the two windows as new_09 and new_10.
+  - The first cohort, MOSS registry and label summary are kept as `*_original.json`.
+  - new_01 and new_02 stay on disk, marked as excluded.
+  - Cohort `new/cohort.json`, SHA-256 `b5dbc17825bcd72fa7a0fef5ac93084c327bca7004d5548db18660eb6404d4a1`.
+- **Replacement runs.** new_09 and new_10 were acquired and prepared on 30 December, 22:07–22:37 UTC on the MacBook and to 22:29 UTC on the mini.
+  - new_10 used the scene-coverage fallback once: its first 2023 scene was 8% clear, and the next candidate, 100% clear, was taken.
+
+| Area | Lines (≥ 110 kV) | Shares a line with |
+|---|---|---|
+| new_09 | Sindi–Harku and Kullamaa–Lihula–Risti, 330 / 110 kV | dev_07, dev_13, dev_22 |
+| new_10 | Viru–Mustvee 330 kV, Balti–Tartu 330 kV & Saare–Mustvee 110 kV, Alajõe branch | alutaguse, fresh_v7_02 |
+
+Neither shares a line with a fit area.
+
+**Checks.** `stage1.json`, SHA-256 `bedd8e7d76b56af3abb9fc35b046c8c8d7343ce148c4ae9dab93c0a3b03d2759`, records 56 input hashes. Every area has 1,000,000 cells.
+
+MOSS was complete in every area:
+
+- 576 of 576 tiles, all chosen by the probe rule;
+- no read failures;
+- every 10 m cell finite;
+- grids identical to the feature caches.
+
+| Area | Valid fraction | Eligible spans (long / short) | Ways | MOSS ≥ 0.5 share | Label px: HV / MV / road | OSM power snapshot (UTC) |
+|---|---|---|---|---|---|---|
+| new_03 | 1.0000 | 26 (26 / 0) | 1 | 0.021 | 3,552 / 12,409 / 42,251 | 30 Dec 19:09 |
+| new_04 | 0.9944 | 25 (25 / 0) | 2 | 0.021 | 4,132 / 7,707 / 24,224 | 30 Dec 19:12 |
+| new_05 | 1.0000 | 60 (55 / 5) | 6 | 0.028 | 6,286 / 10,305 / 42,927 | 30 Dec 19:14 |
+| new_06 | 1.0000 | 49 (14 / 35) | 7 | 0.029 | 4,900 / 12,669 / 46,000 | 30 Dec 19:16 |
+| new_07 | 1.0000 | 57 (52 / 5) | 3 | 0.044 | 4,440 / 15,440 / 60,226 | 30 Dec 19:18 |
+| new_08 | 1.0000 | 87 (87 / 0) | 4 | 0.036 | 8,450 / 9,953 / 36,553 | 30 Dec 19:20 |
+| new_09 | 0.9999 | 29 (20 / 9) | 5 | 0.025 | 3,810 / 9,486 / 36,817 | 30 Dec 22:06 |
+| new_10 | 1.0000 | 56 (56 / 0) | 2 | 0.021 | 6,922 / 3,541 / 34,146 | 30 Dec 22:09 |
+
+**Totals.** 389 eligible spans: 335 long and 54 short. No area meets the drop rule, so 8 areas go to Stage 2. Nothing has been extracted, fitted, ranked or scored.
+
+**Observation.** new_03 has all its 26 spans on one way, and new_04 has all its 25 on two. Those areas each contribute effectively one line system.
+
+**Next.** Stage 2: the A0 and U final fits, seeds 0–4, and the new-area maps, with the bit-identity checks of the seed-0 inner maps. Then the user approves the freeze before scoring.
