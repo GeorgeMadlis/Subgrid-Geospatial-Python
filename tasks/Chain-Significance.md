@@ -1,6 +1,6 @@
 # Does testing significance on linked chains recover fragmented routes?
 
-**Draft protocol, revision 1, 30 December 2026. Not approved. Nothing has been run.** The decisions marked **D1–D7** are for the user. Proposed values are given, but none is fixed until the user approves a revision.
+**Protocol, revision 1, 30 December 2026. Approved by the user the same day, with D1–D7 as proposed.** Nothing has been run at approval. Where the text below says *proposed*, read *approved*.
 
 Follows the [strong-span trace](Strong-Span-Trace.md). It changes one rule of the frozen extraction and keeps everything else.
 
