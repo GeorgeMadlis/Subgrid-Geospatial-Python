@@ -7,6 +7,7 @@ Follows the [never-found result](Never-Found-Spans.md#photo-check-freeze-and-mea
 **Question.** In G2, 26 of 42 never-found spans reach 0.4 within 40 m at both supports and the midpoint in A0 seed 0, yet none was a candidate in any of the 26 Stage 2 maps. At which stage of the frozen extraction were they lost?
 
 **Population.**
+
 - The 26 spans with `group = G2`, `never_found = True` and `strong_A0_s0 = True` in never-found `measures.csv` (`ab722668…`): 10 training and 16 inner, from 8 line systems.
 - For comparison: the 49 strong *found* G2 spans, and the 21 strong never-found G1 spans. These are descriptive only.
 
@@ -36,6 +37,7 @@ Report counts by partition and line system, and without `inner_val/S3`, which ho
 ### Step B: only if step A leaves losses in category 2
 
 Extend [`ridge_filter`](../subgrid/ridge_filter.py) to the inner A0 map, with tests, and reuse its classification for spans lost in extraction:
+
 - lost before the significance cut;
 - near separate pieces only before the cut;
 - one piece near all three before the cut.
@@ -69,6 +71,7 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 Only the A0 maps `08a7a794…` and `482b8a23…` were opened.
 
 **Deviations from the plan.**
+
 - *Category 1 loss points.* The positions are taken from the saved trace's per-position flags: valid, ≥ 0.4, hysteresis region, ridge mask, branch, before the cut and after it. The plan named only the distance to the nearest raw branch, which is also reported.
 - *Ordering.* A cell ≥ 0.6 inside the 40 m disc is not treated as a required step, because hysteresis connects to one anywhere.
 - *Not reported.* The gap between pieces for category 3 (one span) was not computed.
