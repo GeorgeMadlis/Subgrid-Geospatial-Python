@@ -170,3 +170,68 @@ Fold 0 is small, so S − A0 is likely positive on G1. U adds as many positives 
 ## Outputs
 
 `runs/shared-corridor-training-<date>/` holds the pool record, the reproduction check, the freeze record, every map with its hash, raw peaks and `score_map` results, and the readings. Record each run here. Add a case note to the research vault only after the user has reviewed the result.
+
+## Stage 0 run, 30 December 2026
+
+The user approved revision 1 (`5250051b…`, merged at `ac4d20a`) and asked for Stage 0.
+
+**Code.** [`subgrid/shared_training.py`](../subgrid/shared_training.py) and its [tests](../tests/test_shared_training.py). The module has four commands. `pool` and `reproduce` are Stage 0. `freeze` and `run` are Stage 1, built but not run. The 16 new tests use synthetic data and check:
+
+- the negative split;
+- that development rows are unchanged when added areas follow them, and equal `jepa_compare.sample_points`;
+- that split cached features read like the concatenated array;
+- that an added area cannot be predicted;
+- the D2 subset rule and its ties, and that the protocol's arms follow from the drafting counts;
+- the disc peaks with an offset, and the seed medians;
+- each condition of reading 1 failing on its own, readings 2–4 and the qualifier;
+- each D5 condition failing on its own;
+- the 40 jobs, and the summary end to end.
+
+All 270 tests passed.
+
+**Pool.** 16:20:15–16:27:05 UTC, exit 0. `pool.json` `150c552ad66decc9a5adbe597a45b982eaea47a4357f9daacb4a4d97f549412a`.
+
+```sh
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4
+.venv/bin/python -B -u -m subgrid.shared_training pool --out runs/shared-corridor-training-20261230/pool
+```
+
+Every check passed:
+
+- The components recomputed from the 57 areas equal WP0's.
+- The exclusions and the 15-area pool are as stated in the protocol.
+- Every count in the pool table recomputed exactly.
+- The feature names equal `dev_01`'s, and no column is entirely missing in any added area.
+- `yP` equals the v3 target recomputed from each area's OSM snapshot (`corridor_ml_v3.labels_for_aoi`) in all 15 areas.
+- No added area lies within 1 km of a development area.
+
+S and U are as in the protocol, with 28,279 and 28,341 positives.
+
+**Feature shift, descriptive.** This is the per-feature (area median − pooled fold-0 median) ÷ pooled fold-0 IQR, over valid cells:
+
+- **Median absolute shift.** 0.03–0.23 in the 15 added areas. 0.04–0.11 in the 12 fold-0 areas, and 0.07–0.17 in the four G1 areas.
+- **Largest single shift.** `fresh_v7_04`, an S area, with −3.3 in `my_NDRE_2025_minus_med` (4 features beyond 1). In the development areas the largest is 1.4, in `dev_04`. The same feature is the largest shift in five added areas, all negative.
+
+No stop rule applies.
+
+**Reproduction.** 16:27:18–16:31:32 UTC, exit 0. `reproduce.json` `622d8aa71bd01656105b183ca655e4f547a5f0f75d674ead9cc8d469233c15df`.
+
+```sh
+.venv/bin/python -B -u -m subgrid.shared_training reproduce --pool runs/shared-corridor-training-20261230/pool --out runs/shared-corridor-training-20261230/reproduce
+```
+
+- **Fits.** With no added areas, the new fit path gave the archived seed-0 maps bit-identically. Fold 0 matched `08a7a794…` for G1 (154,548 samples, 10,548 positives), and the final fit matched `482b8a23…` (219,053 samples, 27,053 positives).
+- **Development rows.** For all 40 planned fits, the development rows equal `jepa_compare.sample_points` for that seed. S and U each add 48,000 negatives.
+- **Peaks.** For seeds 0–4, the disc peaks of the 151 G1 spans and their 508 kept copies equal the never-found `raw.json` (`9b296e86…`).
+- **Flags.** Candidate and shortlist flags for G1 and inner equal the Stage 2 flags.
+
+A0 G1 candidates / shortlisted were 8 / 7, 6 / 2, 5 / 4, 5 / 3 and 4 / 1 for seeds 0–4, summed 28 / 17. Inner matched the earlier records. No fit with an added area ran. No outer map was opened.
+
+**How the code reads the protocol's wording.** These are for the user to confirm before the freeze:
+
+1. **U's negatives.** 48,000 ÷ 7 is not whole, so the first sorted area takes 6,858 and the others 6,857. The total is exactly 48,000.
+2. **S−*k*.** It keeps 12,000 negatives per remaining area, 36,000 in all, as "S without added area *k*". It does not re-divide 48,000.
+3. **Reading 2.** "*D*(U − A0) ≥ +0.10 in at least 4 of 5 seeds" is read like reading 1: *D* ≥ +0.10, and *d*ₛ > 0 in at least 4 seeds.
+4. **D5 under reading 2.** S and U together are not fitted, so S and U must each meet conditions 1–3, without the comparison against U.
+
+**Next.** The freeze, which needs the user's approval (D7). This record changes the protocol file, so `freeze` will record it as no longer equal to the approved hash. The text above this section is unchanged.
