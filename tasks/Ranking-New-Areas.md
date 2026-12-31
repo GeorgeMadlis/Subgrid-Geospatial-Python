@@ -385,3 +385,87 @@ The user approved the freeze. `python -m subgrid.ranking_new_score freeze --repr
 - **`freeze/spans.json`**, SHA-256 `549456f4b01aa98dfda4c4342261263c81ab54a352e3e8de8ff962690d39912e`: the 389 eligible spans.
 
 No new-area map has been extracted, ranked or scored. Scoring needs the user's separate approval.
+
+## Stage 3 score, 31 December 2026
+
+The user approved the single scoring run. `python -m subgrid.ranking_new_score score --freeze runs/ranking-new-areas-20261230/freeze --out runs/ranking-new-areas-20261230/score`, 09:17–09:37 UTC, with `OMP_NUM_THREADS=4` and `OPENBLAS_NUM_THREADS=4`.
+
+- **Marker.** `freeze/SCORE_MARKER` was claimed at 09:17:45 UTC from the freeze `9e14060b…`.
+- **Development check.** Repeated before any new area was scored: 62 spans on each of A0, C and U, as at the reproduction.
+- **Hashes.** Every input, map and span hash matched the freeze.
+- **Outputs.**
+
+  | File | SHA-256 |
+  |---|---|
+  | `raw.json` (23,340 flag rows, 480 area totals, 32,222 path rows) | `ac7512c43e38d4c9058fb5bf8209b629ce47c6e506447d46501121485dd9b1dd` |
+  | `summary.json` | `8c50ffb9ac8e8c470f67726daee041de613d7c7001e655571f2fd450c59e0838` |
+  | `result.json` | `6d73470cf832646854e89f33fac64626f28835a0f250e49d51397dd9ea02c513` |
+
+### Verdict: *success*
+
+| Quantity | Value | Condition |
+|---|---|---|
+| *G*, N2 + N3 pooled | **+0.053** (E 1,153, F 1,095) | ≥ δ = 0.05 |
+| 95% interval | **+0.020 to +0.087** | lower > 0 |
+| Guardrail: *G* on N1 | +0.029 (E 458, F 445) | ≥ −0.03, met |
+| Guardrail: off-power km, E ÷ F, N1–N3 | 0.997 (5,319.5 ÷ 5,336.2 km) | ≤ 1.10, met |
+
+No bootstrap replicate had Σ F = 0. Under D6, E becomes the default ranking for later development screens and tests.
+
+**How close to the margin.** These points are interpretation.
+
+- *G* is 0.003 above δ, and the lower limit (+0.020) is below δ. So the gain is shown to be positive, but not to be at least δ. That would have been the *established* verdict.
+- Leaving one area out, the pooled *G* ranges from 0.043 to 0.072. It falls below δ without new_06 (0.049), new_07 (0.046) or new_08 (0.043).
+- Read the verdict as "E shortlists more mapped spans than F on new areas", not as a measured size of gain.
+
+### Descriptive
+
+Spans shortlisted at 40 m, summed over seeds 0–4 (8 areas, 389 eligible spans per seed):
+
+| Set | Candidates | F | F-skip | E | D | *G* (E vs F) | Leave-one-area-out *G* |
+|---|---|---|---|---|---|---|---|
+| N1, A0 | 475 | 445 | 445 | 458 | 373 | +0.029 | 0.018 to 0.038 |
+| N2, C | 609 | 441 | 441 | 488 | 381 | +0.107 | 0.082 to 0.147 |
+| N3, U | 698 | 654 | 654 | 665 | 621 | +0.017 | 0.009 to 0.024 |
+
+**By seed (E − F).**
+
+- N2: +16, +14, +8, +6, +3.
+- N3: 0, +1, +2, +4, +4.
+- N1: +3, +1, +5, +2, +2.
+
+E never shortlisted fewer spans than F in any set and seed.
+
+**By area (E − F, N2 + N3).**
+
+| Area | new_03 | new_04 | new_05 | new_06 | new_07 | new_08 | new_09 | new_10 |
+|---|---|---|---|---|---|---|---|---|
+| E − F | +1 | +3 | +8 | +11 | +17 | +18 | −1 | +1 |
+
+Three areas (new_06–new_08) give 46 of the 58.
+
+**Other observations.**
+
+- **F-skip** equals F on the primary flags in every set: the skip rule gains nothing here.
+- **D** is below F in every set.
+- **Sensitivities (E vs F).**
+  - At 60 m: 579 vs 552 (N1), 618 vs 549 (N2), 765 vs 749 (N3).
+  - Unbridged: 376 vs 363, 380 vs 324, 602 vs 590.
+- **Shortlist km by LAS reference class (E vs F).**
+  - N2: power 517.8 vs 441.6, road 267.6 vs 232.6, other 1,440.4 vs 1,535.1.
+  - N1: power 508.4 vs 490.9.
+  - N3: power 534.5 vs 518.0, road 308.0 vs 320.7.
+- **Bridges.** On N2, E's shortlists hold 1,718 bridges totalling 438.9 km, against F's 2,559 bridges and 807.6 km.
+- **Budget.** Every shortlist used at most the 2,227.4 km allowed per set. None was empty.
+- **Combined pipelines.** These are descriptive and decide nothing: C + E 488 and U + E 665, against A0 + F 445.
+
+**Against the expectation recorded in advance.**
+
+| Set | Expected | Observed |
+|---|---|---|
+| N1 | *G* between −0.02 and +0.05 | +0.029 |
+| N2 | The clearest gain | +0.107, the clearest |
+| N3 | A smaller gain | +0.017 |
+| Pooled | About +0.10, likely *inconclusive* | +0.053, *success* |
+
+**Next.** The D5 orthophoto audit (`audit-sample`) needs the user's separate approval. A case note goes into the research vault only after the user has reviewed this result.
