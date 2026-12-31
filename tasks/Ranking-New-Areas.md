@@ -327,3 +327,47 @@ All 10 were bit-identical. The protocol required this for seed 0 only.
 N2 (the chain arm C at ε = 0) needs no fit; it is built from the N1 maps at scoring. No map has been extracted, ranked or scored, and no map value was looked at.
 
 **Next.** Stage 3 needs its scoring and freeze code, written and tested before the freeze. The user then approves the freeze and the single scoring run.
+
+## Stage 3 code and development check, 31 December 2026
+
+**Code.** `subgrid/ranking_new_score.py` (`reproduce`, `freeze`, `score`, `audit-sample`), with 14 synthetic tests; the full suite passes (303 tests).
+
+- **Scoring.** It reuses `budget_ranking.score_map` and `paths_for`, unchanged. `freeze` refuses to run unless:
+  - `budget_ranking.py` and `chain_significance.py` match the hashes recorded at their own freezes;
+  - every other `subgrid` module except the two new-area modules is unchanged since the budget-ranking freeze commit (`4bb88c8`).
+- **New-area context.** It is built as `jepa_stage0.area_inputs` builds it for development areas:
+  - the scoring mask is cache validity and finite MOSS road probability;
+  - the road raster is the MOSS max raster;
+  - off-power length is measured against all OSM power ways.
+
+  Eligible spans are recomputed with the WP0 rule and must equal the Stage 1 counts. `freeze` saves them as `spans.json`, and `score` requires them unchanged.
+- **Order in `score`.**
+  1. Claim the freeze's marker with an exclusive create.
+  2. Repeat the development check.
+  3. Check every input and map hash.
+  4. Score F, F-skip, E and D on N1–N3, seeds 0–4.
+  5. Save `raw.json` (per-span flags, area totals, and path tables with each shortlisted path's geometry, off-power length and LAS reference class), then `summary.json` and `result.json`.
+
+**Choices the protocol left open, fixed here before any new area is scored.**
+
+- **Development check.** Run on three development maps rather than one: the seed-0 inner maps of A0 (B paths), C at ε = 0, and U. These are the three map types used on the new areas.
+- **Interval.** The 2.5 and 97.5 percentiles use numpy's default linear method. A replicate whose Σ F is 0 has no *G*; it is left out of the percentiles and counted.
+- **Verdicts.** They are taken in the table's order, without the guardrails. A guardrail failure is then reported alongside.
+- **Audit pools (D5).**
+  - A path is *off-power* if at least half its length lies more than 40 m from any OSM power way.
+  - *E-only* and *F-only* compare the two arms on the same map, pooled over N1–N3 and seeds 0–4.
+  - A geometry that occurs in both pools is dropped from both, and repeats within a pool keep the first.
+  - Up to 30 are drawn from each pool without replacement (seed 20261230), shuffled together and numbered A01 onwards.
+  - The sample file shows only the number, the area and the geometry. The arm is in a separate key file.
+
+**Wiring test.** No real new-area map was opened. One area (new_09) was scored on a synthetic map, bright along its OSM spans, on B and C paths. Its spans were found, and their LAS reference class read `power_hv`.
+
+**Development check.** `python -m subgrid.ranking_new_score reproduce --out runs/ranking-new-areas-20261230/reproduce`, at 08:27 UTC on 31 December, from commit `8b61c6c`.
+
+- F gave the released flags (all four flag kinds for C and U; all and primary for A0) on every span: 62 spans on each of the three maps.
+- Every arm had F's candidates.
+- Output `reproduce/reproduce.json`, SHA-256 `209459df6df6fcc04d4699c6c5027476cf8b50d2c6c9e37c4d4b05d3fe18285f`, with 110 input hashes.
+
+No new-area map has been extracted, ranked or scored.
+
+**Next.** The user approves the freeze. `freeze` then pins the code, this file, every input, the ten maps and the spans. Scoring is a separate approval.
