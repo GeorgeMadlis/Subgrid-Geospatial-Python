@@ -469,3 +469,26 @@ Three areas (new_06–new_08) give 46 of the 58.
 | Pooled | About +0.10, likely *inconclusive* | +0.053, *success* |
 
 **Next.** The D5 orthophoto audit (`audit-sample`) needs the user's separate approval. A case note goes into the research vault only after the user has reviewed this result.
+
+## Audit sample (D5), 31 December 2026
+
+The user approved drawing the sample. `python -m subgrid.ranking_new_score audit-sample --score runs/ranking-new-areas-20261230/score --out runs/ranking-new-areas-20261230/audit`, at 10:26 UTC, from commit `fd12a34`, with the frozen rule (seed 20261230).
+
+- **Pools.** 1,567 E-only and 1,135 F-only off-power paths, after removing repeated geometries. 30 were drawn from each, then shuffled together as A01–A60.
+- **Areas.**
+
+  | Area | new_03 | new_04 | new_05 | new_06 | new_07 | new_08 | new_09 | new_10 |
+  |---|---|---|---|---|---|---|---|---|
+  | Paths | 13 | 6 | 8 | 8 | 8 | 9 | 7 | 1 |
+
+- **Files.**
+
+  | File | Contents | SHA-256 |
+  |---|---|---|
+  | `sample.csv` | ID, area and centre; `mark` and `note` to fill | `25b5e78fdcf76fc5582c1d40ccc694c3955008e0d19bb792565f9ea00b5c06ae` |
+  | `sample.geojson` | Paths in WGS 84, with ID and area only | `be8fc9094bb71fe0b6dafd6103da9bbf9bfb2c0cb4840d4d739662c407667a59` |
+  | `key.json` | Pool, set, map and path of each ID | `07d484df0de68635b856297964f9d7c39653e216e85694e257656069b5d2a5f3` |
+  | `audit.json` | The draw record | `a8ad7ebc4479ff8fb6a8f90eb1eb5c724bd3351987928900884d46b63c24096d` |
+
+- **Blinding.** The key is not opened until the marks are in.
+- **Marks.** `power`, `other linear feature` (road, track, ditch, forest edge, cutline), `none` or `unsure`.
