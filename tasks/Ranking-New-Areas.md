@@ -371,3 +371,17 @@ N2 (the chain arm C at ε = 0) needs no fit; it is built from the N1 maps at sco
 No new-area map has been extracted, ranked or scored.
 
 **Next.** The user approves the freeze. `freeze` then pins the code, this file, every input, the ten maps and the spans. Scoring is a separate approval.
+
+## Freeze, 31 December 2026
+
+The user approved the freeze. `python -m subgrid.ranking_new_score freeze --reproduce runs/ranking-new-areas-20261230/reproduce --out runs/ranking-new-areas-20261230/freeze`, at 09:16 UTC, from commit `27e8e5e`.
+
+- **`freeze/freeze.json`**, SHA-256 `9e14060be2bea9c7401c0ef48964053e2f9079a2806c667c2095350f9f1b934b`. It pins:
+  - this file as it stood before this record (`02615259…`);
+  - 13 code files: the scoring module and its tests, the two reused modules at their earlier freeze hashes, and the other modules they use;
+  - the reproduction record (`209459df…`) and its 110 development input hashes;
+  - 103 new-area input hashes, including the ten maps;
+  - the search settings, the statistic, the guardrails and the audit rule.
+- **`freeze/spans.json`**, SHA-256 `549456f4b01aa98dfda4c4342261263c81ab54a352e3e8de8ff962690d39912e`: the 389 eligible spans.
+
+No new-area map has been extracted, ranked or scored. Scoring needs the user's separate approval.
